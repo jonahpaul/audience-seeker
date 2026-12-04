@@ -1,0 +1,2 @@
+{{ range . }}FOUND {{ if .File }}{{ .File }}:{{ .StartLine }}{{ else }}input line {{ .StartLine }}{{ end }}  {{ .RuleID }}{{ if .Commit }}  commit {{ .Commit }}{{ end }}
+{{ end }}

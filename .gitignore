@@ -1,0 +1,50 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.vite-hooks/_/
+*.tsbuildinfo
+
+# Credentials. This repository has no .env file: credentials live in
+# Actions secrets, Worker secrets or the local sign-in, never on disk here.
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+credentials.json
+service-account*.json
+secrets/
+.wrangler/
+
+# Local agent and editor settings
+.claude/settings.local.json
+.claude/worktrees/
+.vscode/
+.idea/
+
+# Private material. It belongs in the private repository, not here.
+private/
+*.private.md
+monitoring-plan-post-audit.md
+deep-research-report.md
+
+# Collected data and local run output never live in this repository
+state/
+digest/
+proposals/
+samples/
+*.log
+
+# OS noise
+.DS_Store

@@ -1,0 +1,259 @@
+{
+  "note": "Build status for the loop in the engineering spec, section 8. Agents may change only `status` and `evidence`. Step text lives in spec section 11 and contract text in section 4.3; neither is edited here. Status is one of: not_started, in_progress, done. `evidence` lists the test files that demonstrate a contract.",
+  "steps": [
+    {
+      "id": 1,
+      "phase": 1,
+      "name": "Read inputs",
+      "status": "done"
+    },
+    {
+      "id": 2,
+      "phase": 1,
+      "name": "Bootstrap",
+      "status": "done"
+    },
+    {
+      "id": 3,
+      "phase": 1,
+      "name": "Core gate",
+      "status": "in_progress"
+    },
+    {
+      "id": 4,
+      "phase": 1,
+      "name": "Two repositories",
+      "status": "not_started"
+    },
+    {
+      "id": 5,
+      "phase": 1,
+      "name": "Minimum contracts",
+      "status": "not_started"
+    },
+    {
+      "id": 6,
+      "phase": 1,
+      "name": "Feed adapters",
+      "status": "not_started"
+    },
+    {
+      "id": 7,
+      "phase": 1,
+      "name": "Dashboard, digest and schedule",
+      "status": "not_started"
+    },
+    {
+      "id": 8,
+      "phase": 2,
+      "name": "Identity, matching and scoring contracts",
+      "status": "not_started"
+    },
+    {
+      "id": 9,
+      "phase": 2,
+      "name": "Notifier and alerts",
+      "status": "not_started"
+    },
+    {
+      "id": 10,
+      "phase": 2,
+      "name": "Remaining guardrail demonstrations",
+      "status": "not_started"
+    },
+    {
+      "id": 11,
+      "phase": 2,
+      "name": "Nightly extended workflow",
+      "status": "not_started"
+    },
+    {
+      "id": 12,
+      "phase": 3,
+      "name": "Page-hash, events-API and platform-scan adapters",
+      "status": "not_started"
+    },
+    {
+      "id": 13,
+      "phase": 3,
+      "name": "Browser-driven adapter",
+      "status": "not_started"
+    },
+    {
+      "id": 14,
+      "phase": 3,
+      "name": "Discovery jobs",
+      "status": "not_started"
+    },
+    {
+      "id": 15,
+      "phase": 3,
+      "name": "Manual AI-assisted command",
+      "status": "not_started"
+    },
+    {
+      "id": 16,
+      "phase": 3,
+      "name": "Inbound email",
+      "status": "not_started"
+    },
+    {
+      "id": 17,
+      "phase": 4,
+      "name": "Selective mutation testing",
+      "status": "not_started"
+    },
+    {
+      "id": 18,
+      "phase": 4,
+      "name": "Runtimes, limitations and maintenance documentation",
+      "status": "not_started"
+    }
+  ],
+  "contracts": [
+    {
+      "id": "C01",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C02",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C03",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C04",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C05",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C06",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C07",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C08",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C09",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C10",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C11",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C12",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C13",
+      "phase": 2,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C14",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C15",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C16",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C17",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C18",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C19",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C20",
+      "phase": 3,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C21",
+      "phase": 1,
+      "status": "in_progress",
+      "evidence": ["scripts/secret-scan.selftest.mjs"]
+    },
+    {
+      "id": "C22",
+      "phase": 1,
+      "status": "in_progress",
+      "evidence": ["scripts/secret-scan.selftest.mjs"]
+    },
+    {
+      "id": "C23",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    },
+    {
+      "id": "C24",
+      "phase": 1,
+      "status": "not_started",
+      "evidence": []
+    }
+  ]
+}

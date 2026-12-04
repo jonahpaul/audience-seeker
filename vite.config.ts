@@ -1,0 +1,22 @@
+import { defineConfig } from 'vite-plus';
+
+export default defineConfig({
+  fmt: {
+    singleQuote: true,
+  },
+  lint: {
+    options: { typeAware: true, typeCheck: true },
+  },
+  staged: {
+    '*.{ts,tsx,js,mjs,cjs}': ['vp fmt --check', 'vp lint'],
+    '*.{json,md,yml,yaml}': 'vp fmt --check',
+  },
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+    exclude: ['node_modules/**', 'dist/**'],
+    retry: 0,
+    testTimeout: 5000,
+    hookTimeout: 5000,
+  },
+});
