@@ -10,6 +10,7 @@ import {
   type Source,
   type SourcesConfig,
 } from '../../src/domain/config.js';
+import { asSourceId } from '../support/config-checks.js';
 
 const UTC = 'Etc/UTC';
 // IANA Etc/ names invert the sign: Etc/GMT-10 is UTC+10:00 and Etc/GMT+10 is UTC-10:00,
@@ -24,7 +25,7 @@ const configFor = (timeZone: string, tickMinutes = 30): SourcesConfig => ({
 });
 
 const source = (overrides: Partial<Source> = {}): Source => ({
-  id: 'src-lc1',
+  id: asSourceId('src-lc1'),
   status: 'active',
   adapter: 'feed',
   url: 'https://bulletin.lakemoor.example/feed.xml',
@@ -564,14 +565,14 @@ describe('isDue with a daily tick and a weekly cadence (criterion 7)', () => {
 });
 
 describe('selectSources, worked example (supports criterion 8)', () => {
-  const a = source({ id: 'src-a', cadenceMinutes: 30 });
-  const b = source({ id: 'src-b', cadenceMinutes: 60 });
-  const c = source({ id: 'src-c', status: 'candidate', cadenceMinutes: 30 });
-  const d = source({ id: 'src-d', status: 'retired', cadenceMinutes: 30 });
-  const e = source({ id: 'src-e', cadenceMinutes: 30, activeUntil: '2026-03-09' });
-  const f = source({ id: 'src-f', cadenceMinutes: 1440 });
+  const a = source({ id: asSourceId('src-a'), cadenceMinutes: 30 });
+  const b = source({ id: asSourceId('src-b'), cadenceMinutes: 60 });
+  const c = source({ id: asSourceId('src-c'), status: 'candidate', cadenceMinutes: 30 });
+  const d = source({ id: asSourceId('src-d'), status: 'retired', cadenceMinutes: 30 });
+  const e = source({ id: asSourceId('src-e'), cadenceMinutes: 30, activeUntil: '2026-03-09' });
+  const f = source({ id: asSourceId('src-f'), cadenceMinutes: 1440 });
   const g = source({
-    id: 'src-g',
+    id: asSourceId('src-g'),
     cadenceMinutes: 30,
     activeFrom: '2026-03-10',
     activeUntil: '2026-03-10',

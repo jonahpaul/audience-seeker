@@ -9,6 +9,7 @@ import {
   type Source,
   type SourcesConfig,
 } from '../../src/domain/config.js';
+import { asSourceId } from '../support/config-checks.js';
 
 const UTC = 'Etc/UTC';
 const UNUSABLE_ZONE = 'Nowhere/Invented_Zone';
@@ -16,7 +17,7 @@ const UNUSABLE_ZONE = 'Nowhere/Invented_Zone';
 const INSIDE = Date.UTC(2026, 2, 15, 12, 0, 0, 0);
 
 const source = (overrides: Partial<Source> = {}): Source => ({
-  id: 'src-lx1',
+  id: asSourceId('src-lx1'),
   status: 'active',
   adapter: 'feed',
   url: 'https://bulletin.lakemoor.example/feed.xml',
@@ -33,7 +34,11 @@ const configWith = (timeZone: string, sources: ReadonlyArray<Source>): SourcesCo
 });
 
 const WITHOUT_DATES = source();
-const WITH_DATES = source({ id: 'src-lx2', activeFrom: '2026-03-10', activeUntil: '2026-03-20' });
+const WITH_DATES = source({
+  id: asSourceId('src-lx2'),
+  activeFrom: '2026-03-10',
+  activeUntil: '2026-03-20',
+});
 
 describe('the local date cannot be computed: not fetchable, with or without dates', () => {
   const unknowable: ReadonlyArray<readonly [string, string, number]> = [

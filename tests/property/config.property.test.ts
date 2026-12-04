@@ -15,6 +15,7 @@ import {
   type SourcesConfig,
 } from '../../src/domain/config.js';
 import {
+  asSourceId,
   echoedFragments,
   expectWellFormedConfigError,
   isRecord,
@@ -289,7 +290,7 @@ const toSource = (
   const first = reversed ? until : from;
   const last = reversed ? from : until;
   return {
-    id: `src-${index}`,
+    id: asSourceId(`src-${index}`),
     status: spec.status,
     adapter: spec.feed ? 'feed' : 'json-api',
     url: `https://feed${index}.fernbridge.example/items.xml`,

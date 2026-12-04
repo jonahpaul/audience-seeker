@@ -9,9 +9,11 @@ import type {
   ConfigIssue,
   ConfigIssueCode,
   Source,
+  SourceId,
   SourcesConfig,
 } from '../../src/domain/config.js';
 import {
+  asSourceId,
   decodeFailure,
   decodeSuccess,
   expectNoEcho,
@@ -79,7 +81,7 @@ describe('the example file (criterion 1)', () => {
     timeZone: 'Etc/UTC',
     sources: [
       {
-        id: 'src-001',
+        id: asSourceId('src-001'),
         status: 'active',
         adapter: 'feed',
         url: 'https://news.harborvale.example/feed.xml',
@@ -88,7 +90,7 @@ describe('the example file (criterion 1)', () => {
         roleTitlesApply: false,
       },
       {
-        id: 'src-002',
+        id: asSourceId('src-002'),
         status: 'active',
         adapter: 'json-api',
         url: 'https://office.harborvale.example/api/posts',
@@ -100,7 +102,7 @@ describe('the example file (criterion 1)', () => {
         credentialEnv: 'OFFICE_API_TOKEN',
       },
       {
-        id: 'src-003',
+        id: asSourceId('src-003'),
         status: 'candidate',
         adapter: 'feed',
         url: 'https://club.harborvale.example/events.atom',
@@ -121,6 +123,18 @@ describe('the example file (criterion 1)', () => {
     expect(Object.keys(decoded).sort()).toEqual(['sources', 'tickMinutes', 'timeZone']);
     const keysOf = (source: Source): string[] => Object.keys(source).sort();
     expect(decoded.sources.map(keysOf)).toEqual(expected.sources.map(keysOf));
+  });
+
+  it('types a decoded id as SourceId, and a plain string is not one', () => {
+    // Compile-time checks: the decoder's ids are SourceIds, and assigning a plain string
+    // to Source['id'] must fail the type check. The runtime value is still a string.
+    const decoded = decodeSuccess(readJson(exampleUrl));
+    const decodedIds: ReadonlyArray<SourceId> = decoded.sources.map((s: Source) => s.id);
+    expect(decodedIds).toEqual(['src-001', 'src-002', 'src-003']);
+    const plain = ['src', '001'].join('-');
+    // @ts-expect-error A plain string is not a SourceId; only the decoder makes one.
+    const notBranded: Source['id'] = plain;
+    expect(notBranded).toBe(plain);
   });
 
   it('does not change its input and gives the same value twice', () => {

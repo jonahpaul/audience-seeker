@@ -7,8 +7,15 @@ import {
   decodeSourcesConfig,
   type ConfigError,
   type ConfigIssueCode,
+  type SourceId,
   type SourcesConfig,
 } from '../../src/domain/config.js';
+
+/**
+ * Brands a plain string as a SourceId. Only the decoder produces one in production code;
+ * tests use this helper to build a Source by hand.
+ */
+export const asSourceId = (value: string): SourceId => value as SourceId;
 
 export const TOP_LEVEL_KEYS: ReadonlyArray<string> = ['tick_minutes', 'time_zone', 'sources'];
 

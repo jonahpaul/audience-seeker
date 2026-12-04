@@ -204,8 +204,12 @@
     {
       "id": "C16",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "tests/unit/logger.format.test.ts",
+        "tests/unit/logger.sink.test.ts",
+        "tests/property/logger.property.test.ts"
+      ]
     },
     {
       "id": "C17",

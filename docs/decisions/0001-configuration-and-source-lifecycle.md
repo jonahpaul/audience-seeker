@@ -22,8 +22,11 @@ export type SourceAuthority =
   | 'secondary'
   | 'permit';
 
+/** A source id that came out of `decodeSourcesConfig`. No other code in `src/` may create one. */
+export type SourceId = string & { readonly __brand: 'SourceId' };
+
 export interface Source {
-  readonly id: string;
+  readonly id: SourceId;
   readonly status: SourceStatus;
   readonly adapter: AdapterType;
   readonly url: string;
@@ -174,6 +177,8 @@ This exact content is committed as `config/sources.example.json`. Every value in
 - `isDue` looks at cadence only and ignores `status` and dates.
 - By the formula below, a 1440-minute source is due on the tick that starts at 00:00 UTC, whatever `time_zone` is.
 - Known limits of C23. The URL rule is a guard against the common mistakes, not a proof: a credential in a path segment (`/token/…/feed`) or under an unusual parameter name is not detected. A credential made only of capital letters, digits and underscores has the shape of an environment-variable name and cannot be told apart from one. The scan of the private repository is the control for these cases.
+
+**Source ids are branded.** `Source.id` has the type `SourceId`, a string with a compile-time brand. The decoder is the only place in `src/` that casts a string to it, after the shape check. The logger accepts only a `SourceId` as its `source` field (0002), so the type checker stops pipeline code from logging any other string. Tests that build a `Source` by hand use one cast helper in `tests/support/`.
 
 **Lifecycle (C17).**
 

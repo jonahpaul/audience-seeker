@@ -161,7 +161,7 @@ Dashboard, digest and alert text go only to the private destination. None of it 
 
 ### 3.4 Logging in a public repository
 
-Workflow logs, job summaries and annotations in the public repository are world-readable. The pipeline may emit only counts, opaque source IDs, durations, adapter types and error classes. It must never emit addresses, names, titles, fetched text or configuration values. Route all logging through one logger that accepts only an allow-list of fields (C16). Secret masking hides exact secret values only and is not a substitute.
+Workflow logs, job summaries and annotations in the public repository are world-readable. The pipeline may emit only counts, opaque source IDs, durations, adapter types and error classes. It must never emit addresses, names, titles, fetched text or configuration values. Route all logging through one logger that accepts only an allow-list of fields (C16). Because every log line carries a public time, the logger is narrower than that list: counts appear only as totals for a run, a source is named only when it fails, and the source field accepts only an id produced by the configuration decoder. Per-source health goes to the private record. Secret masking hides exact secret values only and is not a substitute.
 
 ### 3.5 Optional inbound email
 

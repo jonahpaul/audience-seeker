@@ -19,8 +19,11 @@ export type SourceAuthority =
   | 'secondary'
   | 'permit';
 
+/** A source id that came out of `decodeSourcesConfig`. No other code in `src/` may create one. */
+export type SourceId = string & { readonly __brand: 'SourceId' };
+
 export interface Source {
-  readonly id: string;
+  readonly id: SourceId;
   readonly status: SourceStatus;
   readonly adapter: AdapterType;
   readonly url: string;
@@ -367,14 +370,17 @@ const decodeSource = (
 
   if (hasUnknownKey(raw, SOURCE_KEYS)) local.add(at(UNKNOWN), 'unknown_key');
 
-  const id = requiredString(own(raw, 'id'), at('id'), local);
-  if (id !== undefined) {
-    if (id.length < ID_MIN || id.length > ID_MAX || !ID_PATTERN.test(id)) {
+  const rawId = requiredString(own(raw, 'id'), at('id'), local);
+  let id: SourceId | undefined;
+  if (rawId !== undefined) {
+    if (rawId.length < ID_MIN || rawId.length > ID_MAX || !ID_PATTERN.test(rawId)) {
       local.add(at('id'), 'invalid_value');
-    } else if (seenIds.has(id)) {
+    } else if (seenIds.has(rawId)) {
       local.add(at('id'), 'duplicate_id');
     } else {
-      seenIds.add(id);
+      seenIds.add(rawId);
+      // The one place in src/ that makes a SourceId: the shape check above has just passed.
+      id = rawId as SourceId;
     }
   }
 
