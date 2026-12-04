@@ -17,7 +17,7 @@
       "id": 3,
       "phase": 1,
       "name": "Core gate",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 4,
@@ -198,8 +198,8 @@
     {
       "id": "C15",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "done",
+      "evidence": ["scripts/gate.selftest.mjs"]
     },
     {
       "id": "C16",
@@ -235,13 +235,13 @@
       "id": "C21",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["scripts/secret-scan.selftest.mjs"]
+      "evidence": ["scripts/secret-scan.selftest.mjs", "scripts/gate.selftest.mjs"]
     },
     {
       "id": "C22",
       "phase": 1,
-      "status": "in_progress",
-      "evidence": ["scripts/secret-scan.selftest.mjs"]
+      "status": "done",
+      "evidence": ["scripts/secret-scan.selftest.mjs", "scripts/gate.selftest.mjs"]
     },
     {
       "id": "C23",

@@ -48,8 +48,56 @@ Every dependency is an exact version. `pnpm-lock.yaml` is committed and `vp inst
 
 The temporary tests were removed after the demonstration.
 
+## Core gate
+
+`scripts/verify.mjs` is the shared gate (`vp run verify`). It removes `NODE_TEST_*` variables from the environment it gives its steps: `node --test` sets `NODE_TEST_CONTEXT` in its children, and a `node --test` step that inherits it reports to a parent runner and exits 0 even when its tests fail, so a gate started from inside a Node test runner would pass silently. The hooks in `.vite-hooks/` run the secret scan and `vp staged` on commit, the message scan on commit-msg, and on push the scan of the pushed ref names plus the full gate. Lint warnings fail: `lint.options.denyWarnings` in `vite.config.ts` applies to `vp check`, `vp lint` and the staged `vp lint`, so a bare `vp check` fails on a warning too. Without it, Oxlint reports rules such as `no-debugger` as warnings and exits 0.
+
+`scripts/secret-scan.sh` modes, as they now behave:
+
+- `staged`: the staged content (pre-commit).
+- `message FILE`: every line of the commit message file, including lines that start with `#`, which git keeps for `git commit -m` and `-F`. A missing or unreadable file fails.
+- `refs`: the local and remote ref names in the lines git gives pre-push on stdin; input that is not those lines fails.
+- `branch`: the current branch name, for manual use; no hook or gate step calls it, and `all` covers every local branch name.
+- `all`: the git history (file content on every ref), every commit message reachable from any ref, and every local branch and tag name; or the folder when it is not a git repository (verify, CI).
+
+Betterleaks' own `git` scan does not read commit messages; this was checked with a term and a fake credential held only in a message, and both passed it. If git cannot supply an input, the wrapper fails and prints no clean line.
+
+The Vite+ dispatcher passes stdin through to `.vite-hooks/pre-push`: checked in a temporary repository, where the hook received both ref lines of `git push <remote> HEAD:refs/heads/<name> main`.
+
+`scripts/gate.selftest.mjs` proves the first four rows of spec §10. It copies the working tree's tracked and unignored files into a temporary folder, runs `git init`, `vp install --frozen-lockfile` and `vp hooks enable` there, and makes a baseline commit. It never writes to this working tree or its git config, and it registers every temporary folder when it makes it and removes them all in one `after` hook. `scripts/secret-scan.selftest.mjs` does the same; it used to leave one folder behind on every run (the scanner-not-installed check), so every gate run leaked one. Its `run()` helper throws when a program cannot start, times out or is stopped by a signal, so none of these can pass for an expected failure. It keeps `NODE_TEST_*` in the environment of what it starts, so every gate run in it takes the path of a gate started from inside a test runner. The private term in its cases is assembled at run time, so the copy's own gate passes with that term configured. It checks:
+
+- `run()` reports a missing program and a signal instead of an exit status
+- baseline: both commit hooks run and pass a clean commit; the gate passes and leaves no diff
+- a strict type error fails the gate at `vp check`, which prints no passing line, and `vp run check:types` on its own fails with the error
+- a badly formatted staged file fails pre-commit and is not modified
+- a formatted staged file with a lint warning fails pre-commit and is not modified; with it in the tree the gate fails
+- a failing assertion fails the gate at the `vp test run` step, after the earlier steps pass, and pre-push rejects a push to a local bare remote at the same step (control: the clean baseline then pushes)
+- a staged fake credential fails pre-commit, and the output does not contain the value
+- a commit message holding an invented private term fails commit-msg without printing the term; the same change with a clean message commits
+- a fake credential that reaches history without the hooks (planted with git plumbing in the copy: added then removed in one commit pair, and in a commit message) fails the gate at the scan step, which reports both, and the output does not contain the value
+- a partly staged file whose staged version is badly formatted and whose working-tree version is formatted fails pre-commit; neither version changes
+- from a clean branch, a push to a remote branch name holding the private term is rejected by pre-push without printing the term; the same push to a neutral name passes the ref scan and the full gate, both with the private term configured
+- `git commit -m` with the private term on a line starting with `#` (as the subject, and as a second paragraph) fails commit-msg
+- a failing test added to a self-test that the gate runs fails the gate at that step, with `NODE_TEST_CONTEXT` set as a test runner sets it (precondition: with that variable the self-test on its own exits 0)
+
+Run it on demand; it is not part of the gate, because it installs and runs the gate several times:
+
+```sh
+node --test scripts/gate.selftest.mjs
+```
+
+To check that neither self-test leaves a temporary folder behind, count before and after a run; the two numbers must match, whether the run passes or fails:
+
+```sh
+count() { find "${TMPDIR:-/tmp}" -maxdepth 1 \( -name 'secret-scan-*' -o -name 'gate-selftest-*' \) | wc -l; }
+count; node --test scripts/secret-scan.selftest.mjs; count
+count; node --test scripts/gate.selftest.mjs; count
+```
+
+Result on 2026-12-04 (macOS arm64): 13 passed, 0 failed, 55.4 s; `node --test scripts/secret-scan.selftest.mjs`: 29 passed, 0 failed, 3.9 s. Folder count 0 before and 0 after each, and 3 before and 3 after a copy of the scan self-test with one test forced to fail after making two folders; before the fix one run took the count from 2 to 3. Against the previous wrapper and pre-push hook, the history-scan, pushed-name and `#`-line cases failed and the others passed. With the previous `verify.mjs` and `NODE_TEST_CONTEXT` set, the failing-self-test case failed: the gate printed a passing line. The earlier seven-case version also showed that with `denyWarnings` removed the lint case fails; that was not repeated for this run.
+
 ## Not yet verified
 
-- Git hooks, the shared gate script and CI (build step 3).
+- CI (build step 3): `ci.yml` has not run yet.
 - A clean clone on a second machine, and Linux. The checks above ran on one macOS machine.
 - StrykerJS with Vitest 5 (phase 4).

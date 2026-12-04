@@ -5,7 +5,7 @@ export default defineConfig({
     singleQuote: true,
   },
   lint: {
-    options: { typeAware: true, typeCheck: true },
+    options: { typeAware: true, typeCheck: true, denyWarnings: true },
   },
   staged: {
     '*.{ts,tsx,js,mjs,cjs}': ['vp fmt --check', 'vp lint'],

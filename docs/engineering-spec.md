@@ -69,6 +69,7 @@ No dependency upgrade is part of an unrelated bug fix. Update the stack in a ded
 scripts/verify.mjs
 scripts/secret-scan.sh          # runs Betterleaks with the required flags (§7.3)
 scripts/secret-scan.selftest.mjs
+scripts/gate.selftest.mjs       # on demand: proves the gate and hooks fail on broken input (§10)
 scripts/agent-stop.mjs
 scripts/agent-guard.mjs         # hook that limits what the test author can read, write and run
 scripts/agent-guard.selftest.mjs
@@ -301,8 +302,11 @@ Use `vp run verify` for the script; `vp test` is a built-in CLI command. Run the
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
+  fmt: {
+    singleQuote: true,
+  },
   lint: {
-    options: { typeAware: true, typeCheck: true },
+    options: { typeAware: true, typeCheck: true, denyWarnings: true },
   },
   staged: {
     '*.{ts,tsx,js,mjs,cjs}': ['vp fmt --check', 'vp lint'],
@@ -319,7 +323,7 @@ export default defineConfig({
 });
 ```
 
-Verify staged CLI file argument forwarding with the selected Vite+ version and handle generated JSON or unsupported formatter paths deliberately. No automatic fixes or snapshot updates in hooks or CI. Keep fixture bodies (HTML/XML/JSON payloads where whitespace matters) and generated data out of formatting rewrites. If a generated artifact or fixture is ignored by the formatter, verify it separately through its behavioral contract. The default suite MUST discover all expected deterministic tests and fail if no tests are found. There are no live tests in this repository (§4.4).
+`denyWarnings` makes a lint warning fail `vp check`, `vp lint` and the staged check, so a lint violation cannot pass the gate as a warning. Verify staged CLI file argument forwarding with the selected Vite+ version and handle generated JSON or unsupported formatter paths deliberately. No automatic fixes or snapshot updates in hooks or CI. Keep fixture bodies (HTML/XML/JSON payloads where whitespace matters) and generated data out of formatting rewrites. If a generated artifact or fixture is ignored by the formatter, verify it separately through its behavioral contract. The default suite MUST discover all expected deterministic tests and fail if no tests are found. There are no live tests in this repository (§4.4).
 
 ### `tsconfig.json` (merge with scaffold)
 
@@ -352,7 +356,16 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const vp = process.platform === 'win32' ? 'vp.cmd' : 'vp';
-const env = { ...process.env, TZ: 'UTC', CI: 'true', PBT_SEED: '424242', PBT_RUNS: '100' };
+// No NODE_TEST_* variables: a `node --test` step that inherits NODE_TEST_CONTEXT
+// reports to a parent test runner and exits 0 even when its tests fail.
+const inherited = Object.entries(process.env).filter(([key]) => !key.startsWith('NODE_TEST'));
+const env = {
+  ...Object.fromEntries(inherited),
+  TZ: 'UTC',
+  CI: 'true',
+  PBT_SEED: '424242',
+  PBT_RUNS: '100',
+};
 const node = process.execPath;
 const steps = [
   ['sh', 'scripts/secret-scan.sh', 'all'],
@@ -435,11 +448,11 @@ sh scripts/secret-scan.sh message "$1"
 #!/bin/sh
 set -eu
 cd "$(git rev-parse --show-toplevel)"
-sh scripts/secret-scan.sh branch
+sh scripts/secret-scan.sh refs
 vp run verify
 ```
 
-Pre-commit checks staged files, including the credential scan of the staged content; commit-msg scans the message; pre-push scans the branch name and runs the full gate, which scans the git history. Confirm at bootstrap that the installed dispatcher runs `commit-msg`. Neither substitutes for CI on the exact pushed commit; unstaged edits may differ from committed content. CI validates the committed tree. Hooks are voluntary local controls and can be disabled, so they are not security boundaries. No agent may use `--no-verify`, `VP_GIT_HOOKS=0`, `HUSKY=0`, change `core.hooksPath`, or alter gates just to get a green result. Legitimate maintenance exceptions require owner authorization and a documented equivalent verification. Do not auto-format, stage or commit user changes in agent hooks.
+Pre-commit checks staged files, including the credential scan of the staged content; commit-msg scans every line of the message, including lines that start with `#`, because git keeps those lines when the message comes from `-m` or `-F`; pre-push scans the names of the refs being pushed, which git passes on standard input, and runs the full gate, which scans the git history. Confirm at bootstrap that the installed dispatcher runs `commit-msg`. Neither substitutes for CI on the exact pushed commit; unstaged edits may differ from committed content. CI validates the committed tree. Hooks are voluntary local controls and can be disabled, so they are not security boundaries. No agent may use `--no-verify`, `VP_GIT_HOOKS=0`, `HUSKY=0`, change `core.hooksPath`, or alter gates just to get a green result. Legitimate maintenance exceptions require owner authorization and a documented equivalent verification. Do not auto-format, stage or commit user changes in agent hooks.
 
 ### 7.3 Secrets and credentials
 
@@ -466,7 +479,13 @@ No source needs a key today. If one ever does, configuration holds the name of a
   - `--ignore-gitleaks-allow`, so an inline allow comment silences nothing.
   - A report template that prints only the file, line, rule and commit.
   - Betterleaks does not load a configuration file from the repository on its own, so the wrapper passes `--config`.
-- The wrapper has four modes: `staged` (pre-commit), `message FILE` (commit-msg), `branch` (pre-push) and `all` (the git history, inside `vp run verify` and CI). History matters because a credential that a later commit removed is still published by a push.
+- The wrapper has five modes:
+  - `staged` scans the staged content (pre-commit).
+  - `message FILE` scans every line of a commit message file (commit-msg).
+  - `refs` scans the local and remote ref names in the lines git gives pre-push on standard input (pre-push).
+  - `branch` scans the current branch name. It is for manual use.
+  - `all` scans the git history on every ref, every commit message reachable from a ref, and every local branch and tag name (`vp run verify` and CI). History matters because a credential that a later commit removed is still published by a push. Betterleaks' own history scan reads file content only, so the wrapper feeds it the messages and names separately.
+- The wrapper fails closed. If an input cannot be read (a missing message file, a git command that fails, input that is not pre-push lines), it exits non-zero and does not report a clean scan.
 - An ignore file (`.betterleaksignore` or `.gitleaksignore`) can silence any finding, and no flag turns it off. The wrapper fails if one exists. A false positive is fixed by changing the text or, with owner review, a rule.
 - Private terms (C21): when `CIVIC_PRIVATE_DIR` is set, every scan runs a second time with `$CIVIC_PRIVATE_DIR/config/private-terms.toml`. When it is not set, the wrapper says that private terms were not checked. CI never has this file. The file holds two rules, one for content and one for file names:
 
@@ -482,7 +501,7 @@ No source needs a key today. If one ever does, configuration holds the name of a
   path = '''(?i)(?:first[\s_-]*term|second[\s_-]*term)'''
   ```
 
-- `scripts/secret-scan.selftest.mjs` plants fake credentials built at run time and checks the whole setup: each credential type, forbidden file names, staged content versus the working tree, removed-then-pushed history, private terms, allow comments, ignore files, and failure when the scanner or its configuration is missing. It is part of the gate.
+- `scripts/secret-scan.selftest.mjs` plants fake credentials built at run time and checks the whole setup: each credential type, forbidden file names, staged content versus the working tree, removed-then-pushed history, private terms in content, file names, commit messages and ref names, allow comments, ignore files, and failure when the scanner, its configuration or an input is missing. It is part of the gate.
 - Pin the Betterleaks version. In CI, install the release archive and verify its published SHA-256 before use (§9). After any upgrade, run the self-test.
 - Turn on GitHub secret scanning and push protection as well (below).
 - `.gitignore` lists every credential file pattern. `.claude/settings.json` denies the agent's file tools read access to the same patterns; shell commands are covered only when the agent's sandbox is on.
@@ -577,7 +596,7 @@ Consequential means: schema, identity, matching, scoring, persistence, error han
 
 All three start with a fresh context and run on a cheaper model than the lead, at high effort. A subagent knows only what its brief says, so the brief carries the interface, the criteria, the files in scope and what has been ruled out. The lead keeps for itself: planning, interfaces and acceptance criteria, briefs, reading results, running the gate, commits, `docs/status.json`, and changes to this specification, `CLAUDE.md` and `.claude/`.
 
-**State between sessions.** `docs/status.json` lists the §11 steps and the §4.3 contracts with a status and the test files that are the evidence. An agent may change only `status` and `evidence`. Step and contract text is never edited there, and a contract is `done` only when its tests exist and pass in the gate. Git history is the rest of the record: each finished item is one commit with a descriptive message.
+**State between sessions.** `docs/status.json` lists the §11 steps and the §4.3 contracts with a status and the test files that are the evidence. An agent may change only `status` and `evidence`. Step and contract text is never edited there, and a contract is `done` only when its tests exist and pass in the gate. C15 is the one exception: its evidence, `scripts/gate.selftest.mjs`, runs the gate itself and so runs on demand, not inside it. Git history is the rest of the record: each finished item is one commit with a descriptive message.
 
 **Parallel work.** Phases 1 and 2 are sequential, because each step depends on the last. In phase 3 the adapters are independent of each other, so each may be built by an implementer in its own git worktree (`isolation: worktree`), following this same loop, with the lead merging the results. Do not split one small item across several subagents.
 

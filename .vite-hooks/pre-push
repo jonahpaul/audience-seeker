@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+sh scripts/secret-scan.sh refs
+vp run verify

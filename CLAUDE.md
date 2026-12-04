@@ -21,9 +21,10 @@ The stack is Node 24 LTS (≥24.11.0, exact pin), TypeScript strict ESM, pnpm, V
 The secret scan works today. It needs `betterleaks` on the PATH:
 
 ```sh
-sh scripts/secret-scan.sh all                    # also: staged | message FILE | branch
+sh scripts/secret-scan.sh all                    # also: staged | message FILE | refs | branch
 node --test scripts/secret-scan.selftest.mjs     # prove the setup still catches planted fakes
 node --test scripts/agent-guard.selftest.mjs     # prove the test author's limits hold
+node --test scripts/gate.selftest.mjs            # on demand (about 15 s): prove the gate and hooks fail on broken input
 ```
 
 Never call `betterleaks` directly in hooks, scripts or CI, and never with `--verbose`: the wrapper fixes the flags that keep found values out of logs.
@@ -32,7 +33,7 @@ The project commands:
 
 ```sh
 vp install --frozen-lockfile
-vp run verify                         # full deterministic gate: vp check → tsc --noEmit → vp test run (TZ=UTC, PBT_SEED=424242, PBT_RUNS=100)
+vp run verify                         # full deterministic gate: secret scan → scan and guard self-tests → vp check → tsc --noEmit → vp test run (TZ=UTC, PBT_SEED=424242, PBT_RUNS=100)
 vp test run                           # default suite
 vp test run tests/unit/foo.test.ts    # single file, for the edit loop
 vp fmt                                # formatting is explicit; never auto-fix inside verify/hooks/CI
