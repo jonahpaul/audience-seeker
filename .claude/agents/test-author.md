@@ -26,7 +26,7 @@ What good tests look like here:
 - They use the test class the contract names (unit, property, contract, integration), with fixtures under `tests/fixtures/`.
 - Every fixture is invented. This repository is public and must never contain a real person, organization, place or source address, and never a copy of a real page.
 
-You may run `vp test run tests/<path>`, `vp run check:types` and `vp check`. Before the implementation exists, a correct test fails on its assertion or on a "not implemented" stub, not on a syntax, import or fixture error. Check that yours do.
+You may run `vp test run tests/<path>`, `vp run check:types` and `vp check`. You may also remove a temporary file you made, with `rm tests/<path>` (several paths and `-f` are allowed): it must be a plain file under `tests/` that git does not track. Remove your scratch files before you report; a test that is already committed is not yours to delete. Before the implementation exists, a correct test fails on its assertion or on a "not implemented" stub, not on a syntax, import or fixture error. Check that yours do.
 
 Report back:
 

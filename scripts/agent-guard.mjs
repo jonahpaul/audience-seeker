@@ -7,10 +7,12 @@
 //
 //   Read, Grep, Glob   only inside READ_DIRS and READ_FILES
 //   Write, Edit        only inside WRITE_DIRS
-//   Bash               only the commands in BASH_ALLOWED
+//   Bash               only the commands in BASH_ALLOWED, and BASH_RM for a
+//                      file that removable() accepts
 //
 // Anything else, and any input this script cannot understand, is denied.
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const READ_DIRS = ['tests', 'docs', 'config'];
@@ -23,6 +25,9 @@ const READ_FILES = [
 ];
 const WRITE_DIRS = ['tests'];
 const BASH_ALLOWED = [/^vp test run(?: tests\/[\w./-]+)*$/, /^vp run check:types$/, /^vp check$/];
+// rm, optionally -f, then plain paths: no quotes, escapes, globs, expansions,
+// whitespace or operators, and none that starts with '-'.
+const BASH_RM = /^rm(?: -f)?((?: [\w./][\w./-]*)+)$/;
 
 function deny(reason) {
   console.log(
@@ -52,12 +57,96 @@ function place(root, target) {
   return rel.split(sep);
 }
 
+// rm takes at most RM_MAX_PATHS paths and RM_BUDGET_MS in total, so the hook
+// ends well inside its own time limit.
+const RM_MAX_PATHS = 20;
+const RM_BUDGET_MS = 15_000;
+
+// Letter case and Unicode form do not tell two names apart for this check: a
+// disk that ignores case opens either, and macOS may return a decomposed name.
+const fold = (name) => name.normalize('NFKC').toLowerCase().normalize('NFKC');
+
+// Why these paths may not be removed from the session folder cwd, or null when
+// they may. The test author may remove only its own scratch files: regular
+// files (not folders, not symlinks) under WRITE_DIRS that git does not track
+// under any letter case. Removing a tracked file stays the lead's decision.
+function removable(root, cwd, paths) {
+  const started = Date.now();
+  if (paths.length > RM_MAX_PATHS) return `at most ${RM_MAX_PATHS} paths at a time`;
+  let top;
+  try {
+    top = realpathSync.native(root);
+    // The shell resolves relative paths against the session's folder, the
+    // guard against the project root; they must be the same folder.
+    if (typeof cwd !== 'string' || realpathSync.native(cwd) !== top) {
+      return 'the session folder is not the project folder';
+    }
+  } catch {
+    return 'the project or session folder cannot be checked';
+  }
+  const names = [];
+  for (const path of paths) {
+    const parts = place(root, path);
+    if (!parts || !WRITE_DIRS.includes(parts[0])) return `${path} is not under tests/`;
+    const target = resolve(root, path);
+    try {
+      // lstat does not follow a symlink in the last part of the path. resolve()
+      // drops a trailing slash, which names a folder, so check for it here.
+      if (path.endsWith('/') || !lstatSync(target).isFile()) return `${path} is not a regular file`;
+      // Both the path as written and as stored on disk are compared below.
+      names.push(parts.join('/'), relative(top, realpathSync.native(target)).split(sep).join('/'));
+    } catch {
+      return `${path} does not exist or cannot be checked`;
+    }
+  }
+  // One git call lists every path in the project's own index. GIT_ variables
+  // that could point git elsewhere are dropped (a hook may set GIT_INDEX_FILE).
+  // Anything but a clean listing, including no git at all, denies.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
+  );
+  const git = spawnSync('git', ['ls-files', '-z'], {
+    cwd: top,
+    env,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: Math.max(1, RM_BUDGET_MS - (Date.now() - started)),
+  });
+  if (git.error || git.status !== 0 || typeof git.stdout !== 'string') {
+    return 'could not ask git whether it is tracked';
+  }
+  const tracked = new Set(git.stdout.split('\0').map(fold));
+  const hit = names.find((name) => tracked.has(fold(name)));
+  if (hit) return `${hit} is tracked by git`;
+  if (Date.now() - started > RM_BUDGET_MS) return 'the check took too long';
+  return null;
+}
+
+// A hook that crashes does not block the tool. Any error denies instead, on
+// stdout as a decision and through exit code 2, which blocks on its own.
+process.on('uncaughtException', (error) => {
+  const reason = `test-author guard: unexpected ${error?.name ?? 'error'}`;
+  process.stderr.write(`${reason}\n`);
+  console.log(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: reason,
+      },
+    }),
+  );
+  process.exit(2);
+});
+
 let input;
 try {
   input = JSON.parse(readFileSync(0, 'utf8'));
 } catch {
   deny('could not read the hook input');
 }
+if (typeof input !== 'object' || input === null) deny('could not read the hook input');
 const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
 const tool = input.tool_name;
 const args = input.tool_input ?? {};
@@ -85,9 +174,21 @@ if (tool === 'Read' || tool === 'Grep' || tool === 'Glob') {
   const parts = place(root, args.file_path);
   if (!parts || !WRITE_DIRS.includes(parts[0])) deny('you may write only under tests/');
 } else if (tool === 'Bash') {
-  const command = typeof args.command === 'string' ? args.command.trim() : '';
-  if (command.includes('..') || !BASH_ALLOWED.some((p) => p.test(command))) {
-    deny('you may run only: vp test run [tests/...], vp run check:types, vp check');
+  // Only plain spaces and one line feed are dropped from the ends. trim() would
+  // also drop characters the shell keeps as part of a word (\r, U+00A0 and
+  // more), so the guard would check one path while rm removed another.
+  const raw = typeof args.command === 'string' ? args.command : '';
+  const command = raw.replace(/^ *\n? */, '').replace(/ *\n? *$/, '');
+  // '..' is refused before resolving: resolve() removes it by text, while the
+  // kernel first follows a symlinked folder and then goes up from its target.
+  const rm = command.includes('..') ? null : BASH_RM.exec(command);
+  if (rm) {
+    const why = removable(root, input.cwd, rm[1].slice(1).split(' '));
+    if (why) deny(`rm only removes untracked files of your own under tests/: ${why}`);
+  } else if (command.includes('..') || !BASH_ALLOWED.some((p) => p.test(command))) {
+    deny(
+      'you may run only: vp test run [tests/...], vp run check:types, vp check, rm [-f] tests/<untracked file>',
+    );
   }
 } else {
   deny(`tool ${String(tool)} is not available to the test author`);
