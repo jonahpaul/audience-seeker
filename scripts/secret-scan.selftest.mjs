@@ -14,9 +14,9 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rnd = 'q7Zk2mW9xB4vN8pL1cR6tY3hJ5dF0gSa'; // 32 mixed characters, not a credential
 const gitEnv = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-const term = (sep) => ['Mara', 'Quill'].join(sep); // the invented private term
+const term = (sep) => ['Tovrik', 'Ambersall'].join(sep); // the invented private term
 const club = ['harbor', 'vale', 'club'].join(''); // a second one, for file names
-const noTerm = /mara|quill/i;
+const noTerm = /tovrik|ambersall/i;
 
 // Every temporary folder is registered when it is made and removed by the one
 // after() hook below, so a failed assertion cannot leave one behind.
@@ -83,10 +83,10 @@ function privateDir(terms = true) {
         'title = "private terms"',
         '[[rules]]',
         'id = "private-term"',
-        "regex = '''(?i)\\b(?:mara[\\s_-]*quill|harbor[\\s_-]*vale[\\s_-]*club)\\b'''",
+        "regex = '''(?i)\\b(?:tovrik[\\s_-]*ambersall|harbor[\\s_-]*vale[\\s_-]*club)\\b'''",
         '[[rules]]',
         'id = "private-term-path"',
-        "path = '''(?i)(?:mara[\\s_-]*quill|harbor[\\s_-]*vale[\\s_-]*club)'''",
+        "path = '''(?i)(?:tovrik[\\s_-]*ambersall|harbor[\\s_-]*vale[\\s_-]*club)'''",
         '',
       ].join('\n'),
     });

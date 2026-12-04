@@ -27,8 +27,14 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rnd = 'q7Zk2mW9xB4vN8pL1cR6tY3hJ5dF0gSa'; // 32 mixed characters, not a credential
 const pat = `gh${'p'}_${rnd}${rnd.slice(0, 4)}`;
-const term = (sep) => ['Mara', 'Quill'].join(sep); // the invented private term
-const noTerm = /mara|quill/i;
+// The invented private term. It must differ from every invented name the
+// project itself uses (fixtures, examples, notes), or the copy already holds
+// it; before() checks that.
+const pieces = ['Tovrik', 'Ambersall'];
+const term = (sep) => pieces.join(sep);
+const termRule = pieces.map((p) => p.toLowerCase()).join('[\\s_-]*'); // as in the private rule
+const hasTerm = new RegExp(`\\b(?:${termRule})\\b`, 'i');
+const noTerm = new RegExp(pieces.join('|'), 'i');
 const passed = '"status":"passed"';
 // The record scripts/verify.mjs prints after a step, with a zero or nonzero status.
 const step = (label, status) => {
@@ -103,7 +109,7 @@ function privateTerms() {
       'title = "private terms"',
       '[[rules]]',
       'id = "private-term"',
-      "regex = '''(?i)\\b(?:mara[\\s_-]*quill)\\b'''",
+      `regex = '''(?i)\\b(?:${termRule})\\b'''`,
       '',
     ].join('\n'),
   );
@@ -120,13 +126,26 @@ before(() => {
   work = tempDir('gate-selftest-');
   const listed = run('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: repoRoot });
   assert.equal(listed.status, 0, listed.out);
+  const copied = [];
   for (const name of listed.out.split('\0').filter(Boolean)) {
     const from = join(repoRoot, name);
     if (!existsSync(from)) continue; // tracked but deleted in the working tree
     mkdirSync(dirname(join(work, name)), { recursive: true });
     copyFileSync(from, join(work, name));
     chmodSync(join(work, name), statSync(from).mode & 0o777);
+    copied.push(name);
   }
+  // Precondition: the cases below expect a clean copy to pass with the term
+  // configured. If the project starts using the same name, say so here rather
+  // than as a failing push or commit case.
+  const clashes = copied.filter(
+    (name) => hasTerm.test(name) || hasTerm.test(readFileSync(join(work, name), 'utf8')),
+  );
+  assert.deepEqual(
+    clashes,
+    [],
+    `precondition: the invented private term of this self-test already occurs in the copied tree, in ${clashes.join(', ')}. Choose another invented term in scripts/gate.selftest.mjs.`,
+  );
   ok('git', ['init', '-q', '-b', 'main']);
   assert.equal(ok('git', ['rev-parse', '--show-toplevel']), work, 'git must act on the copy');
   ok('git', ['config', 'user.name', 'probe']);
