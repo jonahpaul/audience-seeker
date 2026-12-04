@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-There is no code yet. This folder currently holds planning documents:
+The toolchain is bootstrapped and pinned (`docs/toolchain.md`); there is no application code yet. `docs/status.json` records which build steps and contracts are done. The planning documents are:
 
-- `docs/engineering-spec.md`: the **engineering spec** (v2.4). It covers the stack, repository layout, verification rules, git and CI policy, and the build order (§11). It is written to be public.
+- `docs/engineering-spec.md`: the **engineering spec** (v2.5). It covers the stack, repository layout, verification rules, git and CI policy, and the build order (§11). It is written to be public.
 - `monitoring-plan-post-audit.md`: the **private product and source plan**. It says what to collect and why, and holds every subject-specific rule. If the spec and the plan disagree on _how_ to build something, the spec wins.
 - `deep-research-report.md`: the superseded alpha report. Do not build from it.
 
@@ -28,7 +28,7 @@ node --test scripts/agent-guard.selftest.mjs     # prove the test author's limit
 
 Never call `betterleaks` directly in hooks, scripts or CI, and never with `--verbose`: the wrapper fixes the flags that keep found values out of logs.
 
-These commands won't work until bootstrap is done:
+The project commands:
 
 ```sh
 vp install --frozen-lockfile
@@ -48,13 +48,15 @@ For local runs against real configuration, check out the private repository in a
 
 ## Build loop and delegation (spec §8)
 
-One lead session builds one work item at a time (a contract or an adapter), in the order of spec §11.
+One lead session runs one work item at a time (a contract or an adapter), in the order of spec §11. The lead plans, briefs and verifies. It does not write the code: every code change goes to the `implementer` subagent.
 
 - **Start of a session:** read `docs/status.json` and the recent `git log`, then run `vp run verify` before changing anything.
-- **End of an item:** gate green, one commit on the task branch, then update that item's `status` and `evidence` in `docs/status.json`. Change nothing else in that file.
-- **`test-author` subagent:** use it once per consequential item, before writing the implementation. A hook stops it reading `src/`, so paste the public interface and the acceptance criteria into the brief.
-- **`reviewer` subagent:** use it once per consequential item, after the gate passes. Give it the changed files. It is read-only.
-- **Otherwise work directly.** Each subagent costs a full context of its own. Do not delegate test runs, small edits or steps that depend on each other. Parallel subagents in worktrees are for independent adapters in phase 3 only.
+- **Lead's own work:** the item's interface and acceptance criteria, the briefs, reading results, running the gate, commits, `docs/status.json`, and changes to the spec, this file and `.claude/`.
+- **`test-author` subagent:** once per consequential item, before the implementation. A hook stops it reading `src/`, so paste the public interface and the acceptance criteria into the brief.
+- **`implementer` subagent:** writes the code for the item, makes the tests pass and runs the gate. Brief it with the item, the interface, the criteria, the files in scope and what is already ruled out. It does not commit and does not edit the test author's tests.
+- **`reviewer` subagent:** once per consequential item, after the gate passes. Give it the changed files. It is read-only. Confirmed findings go back to the implementer.
+- **End of an item:** the lead runs `vp run verify` itself, makes one commit on the task branch, then updates that item's `status` and `evidence` in `docs/status.json`. Change nothing else in that file.
+- **Parallel work:** implementers in separate worktrees are for independent adapters in phase 3 only.
 
 Consequential means schema, identity, matching, scoring, persistence, error handling, logging, secrets, workflows, hooks, or parsing of fetched text.
 

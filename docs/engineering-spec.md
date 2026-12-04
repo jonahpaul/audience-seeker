@@ -1,6 +1,6 @@
 # Civic Events — Engineering and Verification Specification
 
-**Version:** 2.4 · **Date:** 2026-12-04 · **Status:** implementation handoff, revised after the product-plan audit
+**Version:** 2.5 · **Date:** 2026-12-04 · **Status:** implementation handoff, revised after the product-plan audit
 
 **Audience:** implementing coding agent, repository owner, and reviewers.
 
@@ -65,6 +65,7 @@ No dependency upgrade is part of an unrelated bug fix. Update the stack in a ded
 .claude/settings.json            # read-deny rules for credential files; optional Stop hook (project-shared)
 .claude/agents/test-author.md    # writes tests from the spec, before the implementation (§4.2, §8)
 .claude/agents/reviewer.md       # read-only fresh-eyes review of consequential items (§8)
+.claude/agents/implementer.md    # writes the code for one work item from the lead's brief (§8)
 scripts/verify.mjs
 scripts/secret-scan.sh          # runs Betterleaks with the required flags (§7.3)
 scripts/secret-scan.selftest.mjs
@@ -552,34 +553,35 @@ State the requirement addressed, changes, tests run and exit status, red/green e
 
 ### Build loop
 
-One lead session builds the project one work item at a time. A work item is one contract or one adapter, taken in the order of §11. Two subagents assist it. This is deliberately the smallest arrangement that gives independent tests and an independent review; add to it only when a measured problem calls for it.
+One lead session runs the build one work item at a time. A work item is one contract or one adapter, taken in the order of §11. The lead plans, briefs and verifies; it does not write the code. Three subagents do the writing and checking: an implementer, a test author and a reviewer. The split keeps the most capable model on planning and judgment and gives independent tests and an independent review.
 
 **Per work item.**
 
 1. **Start.** Read `docs/status.json` and the recent `git log`. Run `vp run verify` to confirm the tree is green before changing anything. Take the next unfinished item.
 2. **Agree the target.** Write the item's public interface (module path, exported names, types, with bodies that throw "not implemented") and its acceptance criteria.
 3. **Tests first, by the test author.** Brief the `test-author` subagent with the item, its contract IDs, the interface and the criteria. It writes the tests and invented fixtures.
-4. **Implement.** Run the new tests and confirm they fail for the right reason. Write the smallest coherent implementation. Run focused tests directly; do not hand test runs to a subagent, because a summary hides the failure detail.
-5. **Gate.** `vp run verify` must pass. The Stop hook enforces it in implementation sessions.
-6. **Review, for consequential items.** Brief the `reviewer` subagent once with the item, its contract IDs, the criteria and the changed files. Fix what it finds and run the gate again. Do not loop a second review unless the fixes were substantial.
-7. **Finish.** Make one commit on the task branch. Set the item's `status` and `evidence` in `docs/status.json`.
+4. **Implement, by the implementer.** Brief the `implementer` subagent with the item, the interface, the criteria, the files in scope and anything already ruled out. It confirms the new tests fail for the right reason, writes the smallest coherent implementation and runs the gate. It does not commit and does not edit the test author's tests; a test it believes is wrong comes back in its report.
+5. **Gate.** The lead runs `vp run verify` itself and reads the result. An implementer's report of a green gate is not the evidence; the lead's own run is.
+6. **Review, for consequential items.** Brief the `reviewer` subagent once with the item, its contract IDs, the criteria and the changed files. Send confirmed findings back to the implementer and run the gate again. Do not loop a second review unless the fixes were substantial.
+7. **Finish.** The lead makes one commit on the task branch. Set the item's `status` and `evidence` in `docs/status.json`.
 
-Consequential means: schema, identity, matching, scoring, persistence, error handling, logging, secrets, workflows, hooks, or any parsing of fetched text. Small and mechanical changes skip steps 3 and 6.
+Consequential means: schema, identity, matching, scoring, persistence, error handling, logging, secrets, workflows, hooks, or any parsing of fetched text. Small and mechanical changes skip steps 3 and 6; the implementer still writes them.
 
-**The two subagents.**
+**The three subagents.**
 
 | Subagent      | Does                                                                                                  | Limits                                                                                                                                                                                                                                            |
 | ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `implementer` | Writes the code for one item from the lead's brief, makes the tests pass and runs the gate            | Stays inside the files the brief names. Does not commit, edit the test author's tests, or change the specification, `CLAUDE.md`, `.claude/`, dependency versions, hooks or workflows unless the brief puts them in scope                          |
 | `test-author` | Writes tests and fixtures from the spec and the brief, before the implementation exists               | `scripts/agent-guard.mjs`, a hook scoped to this subagent, lets it read only `tests/`, `docs/`, `config/` and a few root files, write only under `tests/`, and run only the test and check commands. The brief must therefore carry the interface |
 | `reviewer`    | Reads the finished change against the spec and reports findings with a concrete failing scenario each | Read-only tools. Runs after the gate, once                                                                                                                                                                                                        |
 
-Both start with a fresh context and run on a cheaper model than the lead, at high effort. Each subagent costs a full context of its own, so the lead uses them where independence is the point and does everything else directly.
+All three start with a fresh context and run on a cheaper model than the lead, at high effort. A subagent knows only what its brief says, so the brief carries the interface, the criteria, the files in scope and what has been ruled out. The lead keeps for itself: planning, interfaces and acceptance criteria, briefs, reading results, running the gate, commits, `docs/status.json`, and changes to this specification, `CLAUDE.md` and `.claude/`.
 
 **State between sessions.** `docs/status.json` lists the §11 steps and the §4.3 contracts with a status and the test files that are the evidence. An agent may change only `status` and `evidence`. Step and contract text is never edited there, and a contract is `done` only when its tests exist and pass in the gate. Git history is the rest of the record: each finished item is one commit with a descriptive message.
 
-**Parallel work.** Phases 1 and 2 are sequential, because each step depends on the last. In phase 3 the adapters are independent of each other, so each may be built by a subagent in its own git worktree (`isolation: worktree`), following this same loop, with the lead merging the results. Do not split one small item across several subagents.
+**Parallel work.** Phases 1 and 2 are sequential, because each step depends on the last. In phase 3 the adapters are independent of each other, so each may be built by an implementer in its own git worktree (`isolation: worktree`), following this same loop, with the lead merging the results. Do not split one small item across several subagents.
 
-**Deliberately left out.** No planner agent, because this spec and the private plan already do that job. No agent teams. No standing instruction to always delegate or always verify. When the model changes, re-examine this loop and remove any part that no longer earns its cost.
+**Deliberately left out.** No planner agent, because this spec and the private plan already do that job. No agent teams. No second implementer on the same item. When the model changes, re-examine this loop and remove any part that no longer earns its cost.
 
 ### Optional Claude Code Stop hook (`.claude/settings.json`)
 
