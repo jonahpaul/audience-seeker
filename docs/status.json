@@ -180,8 +180,8 @@
     {
       "id": "C12",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/unit/subject.match.test.ts"]
     },
     {
       "id": "C13",
@@ -224,14 +224,14 @@
     {
       "id": "C18",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/unit/subject.excerpt.test.ts", "tests/property/subject.property.test.ts"]
     },
     {
       "id": "C19",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "done",
+      "evidence": ["tests/unit/subject.match.test.ts", "tests/property/subject.property.test.ts"]
     },
     {
       "id": "C20",

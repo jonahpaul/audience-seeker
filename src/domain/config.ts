@@ -227,7 +227,8 @@ const isLeapYear = (year: number): boolean =>
 const daysInMonth = (year: number, month: number): number =>
   month === 2 ? (isLeapYear(year) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
 
-const isCalendarDate = (value: string): boolean => {
+/** True when the value is a real calendar date written 'YYYY-MM-DD'. Also used by subject.ts. */
+export const isCalendarDate = (value: string): boolean => {
   const match = DATE_PATTERN.exec(value);
   if (match === null) return false;
   const year = Number(match[1]);

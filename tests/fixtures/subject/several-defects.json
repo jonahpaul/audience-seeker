@@ -1,0 +1,9 @@
+{
+  "names": ["Q", 42, "Mara Quill"],
+  "role_titles": [
+    { "title": "the Harbormaster", "from": "2026-07-01", "until": "2026-06-30" },
+    { "title": "the Quay Warden", "until": "2025-02-30", "remark": "invented" }
+  ],
+  "excerpt_chars": 99,
+  "colour": "teal"
+}
