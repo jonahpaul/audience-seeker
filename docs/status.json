@@ -23,7 +23,7 @@
       "id": 4,
       "phase": 1,
       "name": "Two repositories",
-      "status": "not_started"
+      "status": "in_progress"
     },
     {
       "id": 5,
@@ -242,7 +242,7 @@
     {
       "id": "C21",
       "phase": 1,
-      "status": "in_progress",
+      "status": "done",
       "evidence": ["scripts/secret-scan.selftest.mjs", "scripts/gate.selftest.mjs"]
     },
     {

@@ -4,13 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository state
 
-The toolchain is bootstrapped and pinned (`docs/toolchain.md`); there is no application code yet. `docs/status.json` records which build steps and contracts are done. The planning documents are:
+The toolchain is bootstrapped and pinned (`docs/toolchain.md`) and phase 1 is being built. `docs/status.json` records which build steps and contracts are done, and `docs/decisions/` holds the agreed interface and acceptance criteria for each work item. The planning documents are:
 
 - `docs/engineering-spec.md`: the **engineering spec** (v2.5). It covers the stack, repository layout, verification rules, git and CI policy, and the build order (§11). It is written to be public.
-- `monitoring-plan-post-audit.md`: the **private product and source plan**. It says what to collect and why, and holds every subject-specific rule. If the spec and the plan disagree on _how_ to build something, the spec wins.
-- `deep-research-report.md`: the superseded alpha report. Do not build from it.
+- The **private product and source plan**, in the `docs/` folder of the private repository. It says what to collect and why, and holds every subject-specific rule. If the spec and the plan disagree on _how_ to build something, the spec wins. The superseded alpha report beside it is not to be built from.
 
-**Public and private split.** The code repository will be public and must stay neutral: no real person, organization, place, source address or statement of purpose in any tracked file, commit message, branch name, issue, pull request or log. The plan, the alpha report, all configuration and all collected data belong in a separate private repository (spec §3.1). The two private documents above must be moved there before the first public commit, and this file must then drop its references to them. Never copy subject-specific rules into this file.
+**Public and private split.** This code repository is public and must stay neutral: no real person, organization, place, source address or statement of purpose in any tracked file, commit message, branch name, issue, pull request or log. The plan, all configuration and all collected data live in a separate private repository (spec §3.1), checked out in a sibling folder that `CIVIC_PRIVATE_DIR` points to. Never write that repository's name or path into a tracked file, and never copy subject-specific rules into this file.
 
 Build in the phases of spec §11. Phase 1 is a thin collector: bootstrap and compatibility smoke test, core gate, the two repositories, minimum contracts, feed adapters, digest and schedule. Hardening, expansion and mutation testing come after it is running.
 
