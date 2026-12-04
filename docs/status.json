@@ -29,7 +29,7 @@
       "id": 5,
       "phase": 1,
       "name": "Minimum contracts",
-      "status": "not_started"
+      "status": "in_progress"
     },
     {
       "id": 6,
@@ -114,8 +114,8 @@
     {
       "id": "C01",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/unit/config.decode.test.ts", "tests/property/config.property.test.ts"]
     },
     {
       "id": "C02",
@@ -210,8 +210,12 @@
     {
       "id": "C17",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "tests/unit/config.lifecycle.test.ts",
+        "tests/unit/config.lifecycle.extra.test.ts",
+        "tests/property/config.property.test.ts"
+      ]
     },
     {
       "id": "C18",
@@ -246,8 +250,12 @@
     {
       "id": "C23",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "done",
+      "evidence": [
+        "tests/unit/config.decode.test.ts",
+        "tests/unit/config.decode.extra.test.ts",
+        "tests/property/config.property.test.ts"
+      ]
     },
     {
       "id": "C24",

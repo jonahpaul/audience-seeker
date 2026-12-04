@@ -1,0 +1,36 @@
+{
+  "tick_minutes": 30,
+  "time_zone": "Etc/UTC",
+  "sources": [
+    {
+      "id": "src-001",
+      "status": "active",
+      "adapter": "feed",
+      "url": "https://news.harborvale.example/feed.xml",
+      "cadence_minutes": 30,
+      "authority": "major_news",
+      "role_titles_apply": false
+    },
+    {
+      "id": "src-002",
+      "status": "active",
+      "adapter": "json-api",
+      "url": "https://office.harborvale.example/api/posts",
+      "cadence_minutes": 60,
+      "authority": "official_office",
+      "role_titles_apply": true,
+      "active_from": "2026-01-01",
+      "active_until": "2026-06-30",
+      "credential_env": "OFFICE_API_TOKEN"
+    },
+    {
+      "id": "src-003",
+      "status": "candidate",
+      "adapter": "feed",
+      "url": "https://club.harborvale.example/events.atom",
+      "cadence_minutes": 1440,
+      "authority": "organizer_first_party",
+      "role_titles_apply": false
+    }
+  ]
+}

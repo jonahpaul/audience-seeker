@@ -1,0 +1,37 @@
+{
+  "tick_minutes": 30,
+  "time_zone": "Nowhere/Invented_Zone",
+  "extra_setting": true,
+  "sources": [
+    {
+      "id": "Bad_Id",
+      "status": "active",
+      "adapter": "feed",
+      "url": "ftp://files.lakemoor.example/feed.xml",
+      "cadence_minutes": 45,
+      "authority": "secondary",
+      "role_titles_apply": false
+    },
+    {
+      "id": "src-two",
+      "adapter": "json-api",
+      "url": "https://desk.lakemoor.example/api/items",
+      "cadence_minutes": 60,
+      "authority": "wire",
+      "role_titles_apply": "yes",
+      "active_from": "2026-09-01",
+      "active_until": "2026-08-01",
+      "credential_env": "not-a-name"
+    },
+    {
+      "id": "src-two",
+      "status": "retired",
+      "adapter": "feed",
+      "url": "https://desk.lakemoor.example/feed.atom",
+      "cadence_minutes": 30,
+      "authority": "secondary",
+      "role_titles_apply": false,
+      "active_until": "2026-02-30"
+    }
+  ]
+}
