@@ -17,7 +17,8 @@
 //   RunFailure is a class alone. Nothing configured or fetched reaches either.
 import { Clock, Effect, Result } from 'effect';
 
-import { parseFeed } from '../adapters/feed.js';
+import { type Malformed, parseFeed } from '../adapters/feed.js';
+import { parseJsonItems } from '../adapters/json-api.js';
 import {
   decodeSourcesConfig,
   selectSources,
@@ -44,6 +45,7 @@ import {
   decodeEvidenceFile,
   encodeEvidenceFile,
   type Evidence,
+  type FeedItem,
   makeEvidence,
   mergeEvidence,
 } from '../domain/records.js';
@@ -183,7 +185,22 @@ interface SourceContext {
   readonly stored: SourceMarkers | undefined;
 }
 
-const processFeed = (source: Source, context: SourceContext): Effect.Effect<SourceResult> =>
+type Parse = (body: string) => Result.Result<ReadonlyArray<FeedItem>, Malformed>;
+
+/** The parser for the source's adapter, or null when the source cannot be read. */
+const parserOf = (source: Source): Parse | null => {
+  if (source.adapter === 'feed') return parseFeed;
+  // A json-api source always carries its mapping once decoded; a hand-built one may not.
+  const mapping = source.json;
+  if (mapping === undefined) return null;
+  return (body) => parseJsonItems(body, mapping);
+};
+
+const processAnswer = (
+  source: Source,
+  parse: Parse,
+  context: SourceContext,
+): Effect.Effect<SourceResult> =>
   Effect.gen(function* () {
     const answer = yield* Effect.result(
       context.fetcher.fetch({
@@ -197,7 +214,7 @@ const processFeed = (source: Source, context: SourceContext): Effect.Effect<Sour
     if (response._tag === 'NotModified') {
       return { outcome: 'ok', errorClass: null, items: 0, records: [], markers: null };
     }
-    const parsed = parseFeed(response.body);
+    const parsed = parse(response.body);
     // A malformed answer keeps the stored markers, even when it carries new ones.
     if (Result.isFailure(parsed)) return failedWith('malformed');
     const records: Array<Evidence> = [];
@@ -222,11 +239,11 @@ const processFeed = (source: Source, context: SourceContext): Effect.Effect<Sour
 
 /** One source's result. Never fails: a defect in its processing is its own `internal`. */
 const processSource = (source: Source, context: SourceContext): Effect.Effect<SourceResult> => {
-  // The JSON-API adapter does not exist yet (docs/decisions/0006, step 4).
+  // Every adapter is fetched the same way and differs only in how the body is read
+  // (docs/decisions/0008 replaces 0006's rule for json-api sources).
+  const parse = parserOf(source);
   const work =
-    source.adapter === 'feed'
-      ? processFeed(source, context)
-      : Effect.succeed(failedWith('internal'));
+    parse === null ? Effect.succeed(failedWith('internal')) : processAnswer(source, parse, context);
   // The defect itself may hold fetched or configured text, so it is dropped unread.
   return work.pipe(Effect.catchDefect(() => Effect.succeed(failedWith('internal'))));
 };

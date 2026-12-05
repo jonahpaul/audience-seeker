@@ -52,6 +52,22 @@ export interface Source {
   readonly activeFrom?: string; // 'YYYY-MM-DD', inclusive
   readonly activeUntil?: string; // 'YYYY-MM-DD', inclusive
   readonly credentialEnv?: string; // the NAME of an environment variable
+  readonly json?: JsonMapping; // present exactly when the adapter is 'json-api'
+}
+
+/**
+ * Where a `json-api` source keeps its items and their fields (docs/decisions/0008). Each is a
+ * path: property names joined by dots, followed through own properties of plain objects only.
+ * `items` may be empty, meaning the document itself; the other paths name at least one field.
+ */
+export interface JsonMapping {
+  readonly items: string;
+  readonly key: string;
+  readonly url?: string;
+  readonly title: string;
+  readonly text?: string;
+  readonly publishedAt?: string;
+  readonly publishedAtIsUtc: boolean;
 }
 
 export interface SourcesConfig {
@@ -103,7 +119,22 @@ const SOURCE_KEYS: ReadonlyArray<string> = [
   'active_from',
   'active_until',
   'credential_env',
+  'json',
 ];
+const JSON_KEYS: ReadonlyArray<string> = [
+  'items',
+  'key',
+  'url',
+  'title',
+  'text',
+  'published_at',
+  'published_at_is_utc',
+];
+
+/** One name of a JSON path; names that lead to a prototype are refused separately. */
+const PATH_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_PATH_NAMES = 8;
+const PROTOTYPE_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 const ENV_VAR_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 const MAX_TICK_MINUTES = 1440;
@@ -264,6 +295,93 @@ const checkUrl = (value: string, path: string, issues: Issues): void => {
 };
 
 // ---------------------------------------------------------------------------------------
+// JSON mapping (docs/decisions/0008)
+// ---------------------------------------------------------------------------------------
+
+/** A dot-joined path of 1 to 8 names, none of which can reach a prototype; '' when allowed. */
+const isJsonPath = (path: string, emptyAllowed: boolean): boolean => {
+  if (path === '') return emptyAllowed;
+  const names = path.split('.');
+  return (
+    names.length <= MAX_PATH_NAMES &&
+    names.every((name) => PATH_NAME_PATTERN.test(name) && !PROTOTYPE_NAMES.has(name))
+  );
+};
+
+/** A path field of the json object; undefined when absent or after recording one issue. */
+const decodeJsonPath = (
+  raw: Readonly<Record<string, unknown>>,
+  key: string,
+  path: string,
+  options: { readonly required: boolean; readonly emptyAllowed: boolean },
+  issues: Issues,
+): string | undefined => {
+  const value = own(raw, key);
+  const text = options.required
+    ? requiredString(value, path, issues)
+    : optionalString(value, path, issues).value;
+  if (text === undefined) return undefined;
+  if (!isJsonPath(text, options.emptyAllowed)) {
+    issues.add(path, 'invalid_value');
+    return undefined;
+  }
+  return text;
+};
+
+/** The json object of a json-api source, or undefined after recording its issues. */
+const decodeJsonMapping = (raw: unknown, path: string, issues: Issues): JsonMapping | undefined => {
+  if (!isRecord(raw)) {
+    issues.add(path, 'wrong_type');
+    return undefined;
+  }
+  const at = (key: string): string => `${path}.${key}`;
+  if (hasUnknownKey(raw, JSON_KEYS)) issues.add(at(UNKNOWN), 'unknown_key');
+
+  const required = { required: true, emptyAllowed: false };
+  const optional = { required: false, emptyAllowed: false };
+  const items = decodeJsonPath(
+    raw,
+    'items',
+    at('items'),
+    { ...required, emptyAllowed: true },
+    issues,
+  );
+  const key = decodeJsonPath(raw, 'key', at('key'), required, issues);
+  const url = decodeJsonPath(raw, 'url', at('url'), optional, issues);
+  const title = decodeJsonPath(raw, 'title', at('title'), required, issues);
+  const text = decodeJsonPath(raw, 'text', at('text'), optional, issues);
+  const publishedAt = decodeJsonPath(raw, 'published_at', at('published_at'), optional, issues);
+
+  const isUtc = own(raw, 'published_at_is_utc');
+  let publishedAtIsUtc: boolean | undefined = false;
+  if (isUtc !== ABSENT) {
+    if (typeof isUtc === 'boolean') publishedAtIsUtc = isUtc;
+    else {
+      issues.add(at('published_at_is_utc'), 'wrong_type');
+      publishedAtIsUtc = undefined;
+    }
+  }
+
+  if (
+    items === undefined ||
+    key === undefined ||
+    title === undefined ||
+    publishedAtIsUtc === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    items,
+    key,
+    ...(url === undefined ? {} : { url }),
+    title,
+    ...(text === undefined ? {} : { text }),
+    ...(publishedAt === undefined ? {} : { publishedAt }),
+    publishedAtIsUtc,
+  };
+};
+
+// ---------------------------------------------------------------------------------------
 // Decoding
 // ---------------------------------------------------------------------------------------
 
@@ -361,6 +479,18 @@ const decodeSource = (
     local.add(at('credential_env'), 'not_env_var_name');
   }
 
+  // A json-api source carries its mapping and a feed source does not. With an adapter that
+  // did not decode, a json object that is present is still checked; an absent one is not.
+  const rawJson = own(raw, 'json');
+  let json: JsonMapping | undefined;
+  if (rawJson === ABSENT) {
+    if (adapter === 'json-api') local.add(at('json'), 'missing');
+  } else if (adapter === 'feed') {
+    local.add(at('json'), 'invalid_value');
+  } else {
+    json = decodeJsonMapping(rawJson, at('json'), local);
+  }
+
   for (const issue of local.sorted()) issues.add(issue.path, issue.code);
   if (
     !local.isEmpty ||
@@ -370,7 +500,8 @@ const decodeSource = (
     authority === undefined ||
     url === undefined ||
     cadence === undefined ||
-    typeof roleTitles !== 'boolean'
+    typeof roleTitles !== 'boolean' ||
+    (adapter === 'json-api' && json === undefined)
   ) {
     return undefined;
   }
@@ -385,6 +516,7 @@ const decodeSource = (
     ...(activeFrom === undefined ? {} : { activeFrom }),
     ...(activeUntil === undefined ? {} : { activeUntil }),
     ...(env.value === undefined ? {} : { credentialEnv: env.value }),
+    ...(json === undefined ? {} : { json }),
   };
 };
 

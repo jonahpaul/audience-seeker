@@ -120,7 +120,16 @@ JSON with snake_case keys. The decoded value uses the camelCase names above.
       "role_titles_apply": true,
       "active_from": "2026-01-01",
       "active_until": "2026-06-30",
-      "credential_env": "OFFICE_API_TOKEN"
+      "credential_env": "OFFICE_API_TOKEN",
+      "json": {
+        "items": "",
+        "key": "id",
+        "url": "link",
+        "title": "title.rendered",
+        "text": "content.rendered",
+        "published_at": "date_gmt",
+        "published_at_is_utc": true
+      }
     },
     {
       "id": "src-003",
@@ -150,6 +159,7 @@ This exact content is committed as `config/sources.example.json`. Every value in
 - `role_titles_apply`: required boolean.
 - `active_from`, `active_until`: optional. A real calendar date written `YYYY-MM-DD`. When both are present, `active_from` is not after `active_until`.
 - `credential_env`: optional. The name of an environment variable: `^[A-Z][A-Z0-9_]{1,63}$`. Never the credential itself.
+- `json`: required on a `json-api` source and refused on a `feed` source. Its keys and rules are in 0008.
 - Any other key is rejected, at the top level and inside a source. A misspelled `active_until` must not silently mean "no end date".
 
 **Errors.**

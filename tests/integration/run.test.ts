@@ -439,29 +439,8 @@ describe('criterion 5: one source fails while the other succeeds (C08, C09)', ()
     });
   });
 
-  it.effect('a json-api source counts as failed with class internal; the rest still run', () => {
-    const config = fixtureObject('config/sources.json');
-    const office = {
-      id: 'src-office',
-      status: 'active',
-      adapter: 'json-api',
-      url: 'https://office.harborvale.example/api/posts',
-      cadence_minutes: 30,
-      authority: 'official_office',
-      role_titles_apply: true,
-    };
-    const withOffice = { ...config, sources: [office, ...listOf(config['sources'])] };
-    const answers = standardAnswers();
-    answers.set(office.url, fetched('{"posts":[]}', null, null));
-    const env = setup(withFile(configFiles(), SOURCES, canonicalText(withOffice)), answers);
-    return Effect.gen(function* () {
-      const summary = yield* runAt(env, DAY_1);
-      expect(summary).toEqual(summaryOf(3, 1, 3, 1, 1));
-      expect(failuresOf(env.sink.lines)).toEqual(['src-office json-api internal']);
-      expect(env.store.files.get(EVIDENCE)).toBe(EXPECTED_EVIDENCE);
-      expectSafeLog(env.sink.lines);
-    });
-  });
+  // The json-api source is fetched and parsed since docs/decisions/0008; its end-to-end case
+  // is in tests/integration/run.json-api.test.ts.
 });
 
 describe('criterion 6: sources that are not selected are never fetched (C17)', () => {

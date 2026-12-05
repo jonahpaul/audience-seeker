@@ -30,6 +30,18 @@ export const SOURCE_KEYS: ReadonlyArray<string> = [
   'active_from',
   'active_until',
   'credential_env',
+  'json',
+];
+
+/** The keys of the `json` object of a json-api source (docs/decisions/0008). */
+export const JSON_KEYS: ReadonlyArray<string> = [
+  'items',
+  'key',
+  'url',
+  'title',
+  'text',
+  'published_at',
+  'published_at_is_utc',
 ];
 
 export const ISSUE_CODES: ReadonlyArray<ConfigIssueCode> = [
@@ -132,8 +144,11 @@ export const expectNoEcho = (error: unknown, needles: ReadonlyArray<string>): vo
 };
 
 const FIELD = `(?:${[...SOURCE_KEYS, '<unknown>'].join('|')})`;
+const JSON_FIELD = `(?:${[...JSON_KEYS, '<unknown>'].join('|')})`;
 const TOP = `(?:${[...TOP_LEVEL_KEYS, '<unknown>'].join('|')})`;
-const PATH_PATTERN = new RegExp(`^(?:|${TOP}|sources\\[(?:0|[1-9][0-9]*)\\](?:\\.${FIELD})?)$`);
+const PATH_PATTERN = new RegExp(
+  `^(?:|${TOP}|sources\\[(?:0|[1-9][0-9]*)\\](?:\\.${FIELD}|\\.json\\.${JSON_FIELD})?)$`,
+);
 
 /**
  * The shape every ConfigError must have: the tag, a non-empty list of issues, each issue
@@ -166,12 +181,16 @@ export const expectWellFormedConfigError = (error: ConfigError): void => {
 const ALLOWED_TEXT = [
   ...TOP_LEVEL_KEYS,
   ...SOURCE_KEYS,
+  ...JSON_KEYS,
   ...ISSUE_CODES,
   ...ENUM_VALUES,
   '<unknown>',
   '{"_tag":"ConfigError","issues":[{"path":"","code":""}]}',
   ...Array.from({ length: 10 }, (_, index) =>
-    [...SOURCE_KEYS, '<unknown>'].map((key) => `sources[${index}].${key}`).join(' '),
+    [
+      ...[...SOURCE_KEYS, '<unknown>'].map((key) => `sources[${index}].${key}`),
+      ...[...JSON_KEYS, '<unknown>'].map((key) => `sources[${index}].json.${key}`),
+    ].join(' '),
   ),
 ].join('\n');
 
@@ -184,7 +203,9 @@ export const inputStrings = (value: unknown, out: string[] = []): string[] => {
     for (const item of items) inputStrings(item, out);
   } else if (isRecord(value)) {
     for (const [key, child] of Object.entries(value)) {
-      if (!TOP_LEVEL_KEYS.includes(key) && !SOURCE_KEYS.includes(key)) out.push(key);
+      const schemaKey =
+        TOP_LEVEL_KEYS.includes(key) || SOURCE_KEYS.includes(key) || JSON_KEYS.includes(key);
+      if (!schemaKey) out.push(key);
       inputStrings(child, out);
     }
   }

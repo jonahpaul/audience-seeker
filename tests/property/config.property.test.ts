@@ -149,6 +149,7 @@ const VALID_BASE: Readonly<Record<string, unknown>> = {
       active_from: '2026-01-01',
       active_until: '2026-06-30',
       credential_env: 'FERNBRIDGE_DESK_VARIABLE',
+      json: { items: 'data.items', key: 'id', url: 'link', title: 'title.rendered' },
     },
     {
       id: 'src-p3',
@@ -276,6 +277,25 @@ interface Scenario {
   readonly nowMillis: number;
 }
 
+// Every json-api source carries a json object (docs/decisions/0008): the file form and the
+// decoded form of the same mapping. The optional text key is left out on purpose.
+const RAW_MAPPING = {
+  items: 'data.items',
+  key: 'id',
+  url: 'link',
+  title: 'title.rendered',
+  published_at: 'date_gmt',
+  published_at_is_utc: true,
+} as const;
+const DECODED_MAPPING = {
+  items: 'data.items',
+  key: 'id',
+  url: 'link',
+  title: 'title.rendered',
+  publishedAt: 'date_gmt',
+  publishedAtIsUtc: true,
+} as const;
+
 const toSource = (
   spec: SourceSpec,
   index: number,
@@ -299,6 +319,7 @@ const toSource = (
     roleTitlesApply: index % 2 === 0,
     ...(first === undefined ? {} : { activeFrom: isoDate((today + first) * DAY_MS) }),
     ...(last === undefined ? {} : { activeUntil: isoDate((today + last) * DAY_MS) }),
+    ...(spec.feed ? {} : { json: DECODED_MAPPING }),
   };
 };
 
@@ -377,6 +398,7 @@ const toRaw = (config: SourcesConfig, envNames: ReadonlyArray<string | undefined
       ...(s.activeFrom === undefined ? {} : { active_from: s.activeFrom }),
       ...(s.activeUntil === undefined ? {} : { active_until: s.activeUntil }),
       ...(envName === undefined ? {} : { credential_env: envName }),
+      ...(s.adapter === 'json-api' ? { json: RAW_MAPPING } : {}),
     };
   }),
 });

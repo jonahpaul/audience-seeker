@@ -134,7 +134,7 @@ Steps:
    - `Fetched` and parsed: every item goes through `makeEvidence`; outcome `ok`; markers become the response's.
    - `Fetched` but `Malformed`: outcome `malformed`, markers unchanged, log `source_failed` with `malformed`.
    - A fetch failure: outcome `failed`, markers unchanged, log `source_failed` with its class.
-   - One source's failure never stops the others or drops their results (C09). A `json-api` source is counted as `failed` with class `internal` until that adapter exists.
+   - One source's failure never stops the others or drops their results (C09). ~~A `json-api` source is counted as `failed` with class `internal` until that adapter exists.~~ Replaced by 0008: a `json-api` source is fetched like any other and parsed with its mapping.
 5. `mergeEvidence`, `updateHealth` (active sources are those with status `active`), new markers. Markers for sources no longer configured are dropped.
 6. Render the dashboard (0005) and the day's digest.
 7. Write each of the five files only when its new text differs from what was read. Order: the three state files, then the digest, then `README.md`. If a write fails, the run ends with `storage`; files already written stay, and because every file is a function of state the next run completes the rest.
@@ -161,7 +161,7 @@ Steps:
 - A store that cannot read a configuration file is `storage`; a configuration file that is missing, not JSON or invalid is `config`.
 - `README.md` and the day's digest are read before any request, so a failed read there ends the run with nothing fetched.
 - An answer with neither `ETag` nor `Last-Modified` removes that source's markers.
-- A `json-api` source is not requested at all until its adapter exists.
+- ~~A `json-api` source is not requested at all until its adapter exists.~~ Replaced by 0008.
 - A 304 answer to a request that carried no conditional header is `network`: a source with no stored markers must not look healthy and empty.
 - The platform adds its own default request headers (`accept`, `accept-language`, `accept-encoding`, `sec-fetch-mode`). They identify nothing and are accepted.
 - A defect while one source is processed is that source failing with `internal`. A defect anywhere else ends the run with `internal`. No defect message is read or printed.

@@ -269,33 +269,6 @@ describe('everything is read before any request', () => {
   }
 });
 
-describe('a json-api source', () => {
-  it.effect('is not requested until its adapter exists', () => {
-    const office = 'https://office.harborvale.example/api/posts';
-    const config = configWith((sources) => {
-      sources.push({
-        id: 'src-office',
-        status: 'active',
-        adapter: 'json-api',
-        url: office,
-        cadence_minutes: 30,
-        authority: 'official_office',
-        role_titles_apply: true,
-      });
-    });
-    const answers = standardAnswers();
-    answers.set(office, fetched('{"posts":[]}', null, null));
-    const store = memoryStore(withFile(configFiles(), SOURCES, config));
-    const fetcher = testFetcher(answers);
-    const sink = collectingSink();
-    return Effect.gen(function* () {
-      yield* TestClock.setTime(DAY_1);
-      yield* Effect.provide(run, Layer.mergeAll(fetcher.layer, store.layer, sink.layer));
-      expect(fetcher.requests.map((request) => request.url)).toEqual([NEWS_URL, BULLETIN_URL]);
-    });
-  });
-});
-
 describe("the machine's time zone reaches no output (C13)", () => {
   it.effect('a run under another TZ writes the same five files', () => {
     const previous = process.env['TZ'];

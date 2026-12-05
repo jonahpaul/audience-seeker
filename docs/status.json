@@ -43,7 +43,14 @@
       "id": 6,
       "phase": 1,
       "name": "Feed adapters",
-      "status": "in_progress"
+      "status": "done",
+      "evidence": [
+        "docs/decisions/0006-feed-adapter-and-pipeline.md",
+        "docs/decisions/0008-json-api-adapter.md",
+        "tests/unit/feed.parse.test.ts",
+        "tests/unit/json-api.test.ts",
+        "tests/integration/run.json-api.test.ts"
+      ]
     },
     {
       "id": 7,

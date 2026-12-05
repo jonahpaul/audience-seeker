@@ -1,0 +1,80 @@
+[
+  {
+    "id": 7301,
+    "date": "2026-03-14T18:30:00",
+    "date_gmt": "2026-03-14T08:30:00",
+    "guid": { "rendered": "https://office.quellmouth.example/?p=7301" },
+    "modified": "2026-03-14T18:40:00",
+    "modified_gmt": "2026-03-14T08:40:00",
+    "slug": "pier-visit",
+    "status": "publish",
+    "type": "post",
+    "link": "https://office.quellmouth.example/2026/03/pier-visit/",
+    "title": { "rendered": "Mara Quill visits the pier &#8211; and the boathouse" },
+    "content": {
+      "rendered": "<p>Mara Quill will walk the <strong>Varrowick</strong> pier on Saturday.</p>\n<p>Tea at the boathouse &amp; a short talk.</p>\n",
+      "protected": false
+    },
+    "excerpt": { "rendered": "<p>Excerpt text that is never read &#8230;</p>\n", "protected": false },
+    "author": 2,
+    "categories": [4],
+    "_links": { "self": [{ "href": "https://office.quellmouth.example/api/posts/7301" }] }
+  },
+  {
+    "id": 7302,
+    "date": "2026-03-14T07:05:00",
+    "date_gmt": "2026-03-13T21:05:00",
+    "guid": { "rendered": "https://office.quellmouth.example/?p=7302" },
+    "slug": "harbour-lights",
+    "status": "publish",
+    "type": "post",
+    "link": "https://office.quellmouth.example/2026/03/harbour-lights/",
+    "title": { "rendered": "Harbour lights &#8220;switch-on&#8221; night" },
+    "content": {
+      "rendered": "<p>The lights go on at dusk.</p>\n<script>var who = \"Fenwick\";</script>\n<p>Bring a lantern.</p>\n",
+      "protected": false
+    },
+    "excerpt": { "rendered": "<p>The lights go on at dusk.</p>\n", "protected": false },
+    "author": 3,
+    "categories": [7],
+    "_links": { "self": [{ "href": "https://office.quellmouth.example/api/posts/7302" }] }
+  },
+  {
+    "id": 7303,
+    "date": "2026-03-12T17:00:00",
+    "date_gmt": "2026-03-12T07:00:00",
+    "guid": { "rendered": "https://office.quellmouth.example/?p=7303" },
+    "slug": "reading-list",
+    "status": "publish",
+    "type": "post",
+    "link": "https://office.quellmouth.example/2026/03/reading-list/",
+    "title": { "rendered": "Harbour reading list" },
+    "content": {
+      "rendered": "<ul>\n<li>Tides</li>\n<li>Ropes</li>\n</ul>\n<p>Signs reading &lt;b&gt;closed&lt;/b&gt; were taken down.</p>\n",
+      "protected": false
+    },
+    "excerpt": { "rendered": "", "protected": false },
+    "author": 2,
+    "categories": [4, 7],
+    "_links": { "self": [{ "href": "https://office.quellmouth.example/api/posts/7303" }] }
+  },
+  {
+    "id": 7304,
+    "date": "2026-03-12T02:45:00",
+    "date_gmt": "2026-03-11T16:45:00",
+    "guid": { "rendered": "https://office.quellmouth.example/?p=7304" },
+    "slug": "volunteers",
+    "status": "publish",
+    "type": "post",
+    "link": "https://office.quellmouth.example/2026/03/volunteers/",
+    "title": { "rendered": "" },
+    "content": {
+      "rendered": "<p>Mara&nbsp;Quill thanked the volunteers at the <em>Orrinsby</em> boathouse.</p>\n",
+      "protected": false
+    },
+    "excerpt": { "rendered": "<p>Thanks.</p>\n", "protected": false },
+    "author": 2,
+    "categories": [4],
+    "_links": { "self": [{ "href": "https://office.quellmouth.example/api/posts/7304" }] }
+  }
+]

@@ -44,6 +44,7 @@ const SOURCE_0: Patch = {
   role_titles_apply: false,
 };
 
+// A json-api source carries a json object (docs/decisions/0008); this is the smallest valid one.
 const SOURCE_1: Patch = {
   id: 'src-b2',
   status: 'candidate',
@@ -52,6 +53,7 @@ const SOURCE_1: Patch = {
   cadence_minutes: 60,
   authority: 'organizer_first_party',
   role_titles_apply: true,
+  json: { items: '', key: 'id', title: 'title' },
 };
 
 /** A valid file with two sources; the patch applies to the second, so paths read sources[1]. */
@@ -74,6 +76,20 @@ const expectRejected = (input: unknown, issues: ReadonlyArray<ConfigIssue>): voi
 const exampleUrl = new URL('../../config/sources.example.json', import.meta.url);
 const severalDefectsUrl = new URL('../fixtures/config/several-defects.json', import.meta.url);
 const readJson = (url: URL): unknown => JSON.parse(readFileSync(url, 'utf8'));
+
+// The decoded json object of the example's json-api source (docs/decisions/0008). It is spread
+// into the expected source so this file compiles before Source gains its json field.
+const EXAMPLE_JSON = {
+  json: {
+    items: '',
+    key: 'id',
+    url: 'link',
+    title: 'title.rendered',
+    text: 'content.rendered',
+    publishedAt: 'date_gmt',
+    publishedAtIsUtc: true,
+  },
+};
 
 describe('the example file (criterion 1)', () => {
   const expected: SourcesConfig = {
@@ -100,6 +116,7 @@ describe('the example file (criterion 1)', () => {
         activeFrom: '2026-01-01',
         activeUntil: '2026-06-30',
         credentialEnv: 'OFFICE_API_TOKEN',
+        ...EXAMPLE_JSON,
       },
       {
         id: asSourceId('src-003'),
@@ -168,6 +185,8 @@ interface Rule {
   readonly key: string;
   readonly rejected: ReadonlyArray<readonly [value: unknown, code: ConfigIssueCode]>;
   readonly accepted: ReadonlyArray<unknown>;
+  /** Other keys the source needs beside this value, so that only the key under test can fail. */
+  readonly companion?: (value: unknown) => Patch;
 }
 
 type SourceRule = Rule & { readonly field: keyof Source };
@@ -328,6 +347,8 @@ describe('source rules (criterion 2)', () => {
         ['json_api', 'invalid_value'],
       ],
       accepted: ['json-api', 'feed'],
+      // Only a json-api source carries the json object (docs/decisions/0008).
+      companion: (value) => (value === 'json-api' ? {} : { json: OMIT }),
     },
     {
       key: 'authority',
@@ -455,17 +476,19 @@ describe('source rules (criterion 2)', () => {
   ];
 
   for (const rule of allRules) {
+    const patchFor = (value: unknown): Patch => ({
+      ...rule.companion?.(value),
+      [rule.key]: value,
+    });
     describe(rule.key, () => {
       for (const [value, code] of rule.rejected) {
         it(`rejects ${label(value)} as ${code}`, () => {
-          expectRejected(configWith({ [rule.key]: value }), [
-            { path: `sources[1].${rule.key}`, code },
-          ]);
+          expectRejected(configWith(patchFor(value)), [{ path: `sources[1].${rule.key}`, code }]);
         });
       }
       for (const value of rule.accepted) {
         it(`accepts ${label(value)}`, () => {
-          const decoded = decodeSuccess(configWith({ [rule.key]: value }));
+          const decoded = decodeSuccess(configWith(patchFor(value)));
           expect(decoded.sources[1]?.[rule.field]).toEqual(value);
         });
       }

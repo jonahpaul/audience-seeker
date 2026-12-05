@@ -1,0 +1,25 @@
+{
+  "meta": { "page": 1, "total": 3 },
+  "data": {
+    "items": [
+      {
+        "uid": "n-00731",
+        "href": "https://notes.quellmouth.example/n/00731",
+        "headline": "Mara Quill at the <em>Varrowick</em> fair",
+        "summary": { "plain": "Stalls open at ten &amp; close at four." },
+        "published": "2026-03-10T12:00:00+01:00"
+      },
+      {
+        "uid": "n-00732",
+        "headline": "Notice without a link",
+        "published": "2026-03-09T08:00:00"
+      },
+      {
+        "href": "https://notes.quellmouth.example/n/00733",
+        "headline": "Keyless notice",
+        "summary": { "plain": "<p>Taken from the link.</p>" },
+        "published": 1773000000
+      }
+    ]
+  }
+}

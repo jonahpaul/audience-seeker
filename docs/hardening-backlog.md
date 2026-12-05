@@ -21,6 +21,11 @@ Findings from reviews that do not affect the first working collector and are def
 - **The network block covers `fetch`, `node:http` and `node:https` only** (`tests/support/block-network.ts`; 0006). `net`, `tls` and `WebSocket` are not blocked, and a worker thread started by a test gets an unblocked `fetch`.
 - **No test for a planted `.tmp` symbolic link in `StoreLive`** (0006). The behavior was checked by hand: the link is removed, not followed.
 
+- **A key made only of U+FEFF loses the item** (`src/adapters/json-api.ts`, `src/adapters/feed.ts`, `src/domain/records.ts`; review of 0008). The adapters do not count U+FEFF as blank, the evidence step does, so the item is dropped instead of falling back to its link.
+- **A feed whose entries all lack a key and a link is an empty success** (0006). The JSON adapter treats the same situation as a format change (0008); the feed adapter should follow.
+
+- **`Source.json` is optional in the type** (`src/domain/config.ts`, `src/pipeline/run.ts`; 0008). The decoder always supplies it for a `json-api` source, so the run's branch for a missing mapping cannot be reached or tested. Making the mapping part of the `json-api` variant of `Source` removes the branch.
+
 ## Workflows
 
 - **Dependency code and the deploy key share a machine** (`.github/workflows/collect.yml`; 0007). The key is absent while dependency code runs, but that code has administrator rights on a hosted runner and could tamper with the scripts the later keyed step runs, or leave a process behind. Full separation needs a second job on a fresh machine, or a container for the collection step.
