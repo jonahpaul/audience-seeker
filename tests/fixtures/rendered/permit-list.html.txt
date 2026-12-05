@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harborvale permits: list</title>
+<script src="/static/list.js"></script>
+</head>
+<body>
+<main>
+<h1>Street and event permits</h1>
+<p>Applications received this month.</p>
+<table class="list">
+<thead>
+<tr><th>Reference</th><th>Title</th><th>Detail</th><th></th></tr>
+</thead>
+<tbody>
+<tr class="entry">
+<td class="ref">P-2026-0141</td>
+<td class="title">Quay market stalls</td>
+<td>Mara Quill to speak at the opening of the quay market.</td>
+<td><a href="/list/p-2026-0141">Details</a></td>
+</tr>
+<tr class="entry">
+<td class="ref">P-2026-0142</td>
+<td class="title">Road closure for the lantern parade</td>
+<td>Applicant: Gullstone Lantern Society.</td>
+<td><a href="/list/p-2026-0142">Details</a></td>
+</tr>
+<tr class="entry">
+<td class="ref">P-2026-0143</td>
+<td class="title">Stage on the green</td>
+<td>A stage for the fair, opened by Mara Quill.</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer><p>Harborvale permit desk, Pier Lane</p></footer>
+</body>
+</html>

@@ -32,6 +32,8 @@ export const SOURCE_KEYS: ReadonlyArray<string> = [
   'credential_env',
   'json',
   'page',
+  // 'render' since docs/decisions/0013.
+  'render',
 ];
 
 /** The keys of the `json` object of a json-api source (docs/decisions/0008 and 0010). */
@@ -49,6 +51,9 @@ export const JSON_KEYS: ReadonlyArray<string> = [
 
 /** The keys of the `page` object of a page source (docs/decisions/0011). */
 export const PAGE_KEYS: ReadonlyArray<string> = ['container', 'item', 'title', 'link'];
+
+/** The keys of the `render` object of a rendered-page source (docs/decisions/0013). */
+export const RENDER_KEYS: ReadonlyArray<string> = ['wait_for'];
 
 export const ISSUE_CODES: ReadonlyArray<ConfigIssueCode> = [
   'missing',
@@ -72,6 +77,7 @@ const ENUM_VALUES: ReadonlyArray<string> = [
   'json-api',
   'feed',
   'page',
+  'rendered-page',
   'official_office',
   'subject_first_party',
   'organizer_first_party',
@@ -153,10 +159,11 @@ export const expectNoEcho = (error: unknown, needles: ReadonlyArray<string>): vo
 const FIELD = `(?:${[...SOURCE_KEYS, '<unknown>'].join('|')})`;
 const JSON_FIELD = `(?:${[...JSON_KEYS, '<unknown>'].join('|')})`;
 const PAGE_FIELD = `(?:${[...PAGE_KEYS, '<unknown>'].join('|')})`;
+const RENDER_FIELD = `(?:${[...RENDER_KEYS, '<unknown>'].join('|')})`;
 const TOP = `(?:${[...TOP_LEVEL_KEYS, '<unknown>'].join('|')})`;
 const PATH_PATTERN = new RegExp(
   `^(?:|${TOP}|sources\\[(?:0|[1-9][0-9]*)\\]` +
-    `(?:\\.${FIELD}|\\.json\\.${JSON_FIELD}|\\.page\\.${PAGE_FIELD})?)$`,
+    `(?:\\.${FIELD}|\\.json\\.${JSON_FIELD}|\\.page\\.${PAGE_FIELD}|\\.render\\.${RENDER_FIELD})?)$`,
 );
 
 /**
@@ -192,6 +199,7 @@ const ALLOWED_TEXT = [
   ...SOURCE_KEYS,
   ...JSON_KEYS,
   ...PAGE_KEYS,
+  ...RENDER_KEYS,
   ...ISSUE_CODES,
   ...ENUM_VALUES,
   '<unknown>',
@@ -201,6 +209,7 @@ const ALLOWED_TEXT = [
       ...[...SOURCE_KEYS, '<unknown>'].map((key) => `sources[${index}].${key}`),
       ...[...JSON_KEYS, '<unknown>'].map((key) => `sources[${index}].json.${key}`),
       ...[...PAGE_KEYS, '<unknown>'].map((key) => `sources[${index}].page.${key}`),
+      ...[...RENDER_KEYS, '<unknown>'].map((key) => `sources[${index}].render.${key}`),
     ].join(' '),
   ),
 ].join('\n');
@@ -218,7 +227,8 @@ export const inputStrings = (value: unknown, out: string[] = []): string[] => {
         TOP_LEVEL_KEYS.includes(key) ||
         SOURCE_KEYS.includes(key) ||
         JSON_KEYS.includes(key) ||
-        PAGE_KEYS.includes(key);
+        PAGE_KEYS.includes(key) ||
+        RENDER_KEYS.includes(key);
       if (!schemaKey) out.push(key);
       inputStrings(child, out);
     }

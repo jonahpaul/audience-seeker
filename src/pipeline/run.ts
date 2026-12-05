@@ -1,6 +1,6 @@
 // One collection run (docs/decisions/0006, "The run", with catch-up from 0009, paged JSON
-// sources from 0010 and page sources from 0011; contracts C08, C09, C11, C12, C13, C14, C16,
-// C17).
+// sources from 0010, page sources from 0011, and rendered-page sources and the adapter
+// selection from 0013; contracts C08, C09, C11, C12, C13, C14, C16, C17).
 //
 // Reads the configuration and the stored state, fetches the sources that are due by their
 // stored check times one at a time, keeps the items that mention the subject, and writes the
@@ -22,14 +22,21 @@
 //   within a time budget on the injected Clock.
 // - A file is written only when its text changes, state first, then the digest, then the
 //   dashboard; a failed write ends the run and leaves earlier files as written.
+// - A run reads only the sources whose adapter it was given (docs/decisions/0013). Any other
+//   source is left exactly as it is: no request, no log line, its markers entry, health row
+//   and evidence kept. By default every adapter but `rendered-page` is read.
+// - A rendered-page source is read through the Renderer, which the run looks up only when it
+//   meets one; without a Renderer that source fails with `internal`. The fetcher is never
+//   asked for it.
 // - Only the logger prints, and only counts, source ids, adapter types and error classes. A
 //   RunFailure is a class alone. Nothing configured or fetched reaches either.
-import { Clock, Effect, Result } from 'effect';
+import { Clock, Effect, Option, Result } from 'effect';
 
 import { type Malformed, parseFeed } from '../adapters/feed.js';
 import { parseJsonItems, parseJsonPage } from '../adapters/json-api.js';
 import { parsePageItems } from '../adapters/page.js';
 import {
+  type AdapterType,
   decodeSourcesConfig,
   type JsonMapping,
   selectSources,
@@ -67,6 +74,7 @@ import { renderDashboard } from '../notify/dashboard.js';
 import { renderDigest } from '../notify/digest.js';
 import { type FetchFailure, Fetcher } from '../services/fetcher.js';
 import { type ErrorClass, log, LogSink } from '../services/logger.js';
+import { type RenderFailure, Renderer } from '../services/renderer.js';
 import { Store } from '../services/store.js';
 
 export interface RunSummary {
@@ -81,6 +89,14 @@ export interface RunFailure {
   readonly _tag: 'RunFailure';
   readonly errorClass: 'config' | 'storage' | 'internal';
 }
+
+export interface RunOptions {
+  /** The adapters this run reads. Null: every adapter except 'rendered-page'. */
+  readonly adapters: ReadonlyArray<AdapterType> | null;
+}
+
+/** The adapters a run reads when it is given none (docs/decisions/0013, rule 6). */
+const DEFAULT_ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed', 'page'];
 
 const SOURCES_PATH = 'config/sources.json';
 const SUBJECT_PATH = 'config/subject.json';
@@ -410,18 +426,83 @@ const processPages = (
     return okWith(source, items, context, { etag: null, lastModified: null });
   });
 
+// ---------------------------------------------------------------------------------------
+// Rendered-page sources (docs/decisions/0013)
+// ---------------------------------------------------------------------------------------
+
+const RENDER_CLASSES: ReadonlyArray<RenderFailure['errorClass']> = [
+  'network',
+  'timeout',
+  'too_large',
+  'internal',
+];
+
+/**
+ * The run's own limits on a render (docs/decisions/0013, part A), whatever the renderer does:
+ * the longest finished page read, in UTF-16 code units (the string's length), and the time a
+ * render may take on the injected Clock before it is interrupted.
+ */
+const MAX_RENDERED_LENGTH = 2_000_000;
+const RENDER_TIME_LIMIT_MILLIS = 60_000;
+
+const renderTimedOut: RenderFailure = { _tag: 'RenderFailure', errorClass: 'timeout' };
+
+/** The class of a render failure; anything a renderer should not have given is `internal`. */
+const renderClassOf = (failure: RenderFailure): ErrorClass =>
+  RENDER_CLASSES.find((errorClass) => errorClass === failure.errorClass) ?? 'internal';
+
+/**
+ * A rendered-page source: one render of its https address, the finished page read by the page
+ * adapter of 0011 with the source's mapping and address. No validators are kept, so an `ok`
+ * answer stores `checked` alone. Without a Renderer, the source fails with `internal`. A render
+ * that has not answered within the time limit is interrupted and is `timeout`; a page longer
+ * than the size limit is `too_large` and is not parsed.
+ */
+const processRendered = (source: Source, context: SourceContext): Effect.Effect<SourceResult> =>
+  Effect.gen(function* () {
+    // A decoded rendered source always carries both mappings and an https address; a
+    // hand-built one may not, and is never rendered.
+    const page = source.page;
+    const render = source.render;
+    if (page === undefined || render === undefined) return failedWith('internal');
+    if (parseHttpUrl(source.url)?.protocol !== 'https:') return failedWith('internal');
+    const renderer = yield* Effect.serviceOption(Renderer);
+    if (Option.isNone(renderer)) return failedWith('internal');
+    const answer = yield* Effect.result(
+      renderer.value.render({ url: source.url, waitFor: render.waitFor }).pipe(
+        // The timer runs on the injected Clock; when it wins, the render's fibre is interrupted.
+        Effect.timeoutOrElse({
+          duration: RENDER_TIME_LIMIT_MILLIS,
+          orElse: () => Effect.fail(renderTimedOut),
+        }),
+      ),
+    );
+    if (Result.isFailure(answer)) return failedWith(renderClassOf(answer.failure));
+    if (answer.success.length > MAX_RENDERED_LENGTH) return failedWith('too_large');
+    const parsed = parsePageItems(answer.success, page, source.url);
+    if (Result.isFailure(parsed)) return failedWith('malformed');
+    return okWith(source, parsed.success, context, { etag: null, lastModified: null });
+  });
+
+/** A source that is fetched: every adapter but rendered-page. */
+const processFetched = (source: Source, context: SourceContext): Effect.Effect<SourceResult> => {
+  const reading = readingOf(source);
+  if (reading === null) return Effect.succeed(failedWith('internal'));
+  return reading._tag === 'Single'
+    ? processAnswer(source, reading.parse, context)
+    : processPages(source, reading.mapping, reading.maxPages, context);
+};
+
 /** One source's result. Never fails: a defect in its processing is its own `internal`. */
 const processSource = (source: Source, context: SourceContext): Effect.Effect<SourceResult> => {
-  // Every adapter is fetched the same way and differs only in how the body is read
-  // (docs/decisions/0008 replaces 0006's rule for json-api sources, and 0011 adds page
-  // sources); a paged json-api source is read page after page (docs/decisions/0010).
-  const reading = readingOf(source);
+  // Every adapter but rendered-page is fetched the same way and differs only in how the body
+  // is read (docs/decisions/0008 replaces 0006's rule for json-api sources, and 0011 adds page
+  // sources); a paged json-api source is read page after page (docs/decisions/0010). A
+  // rendered-page source is rendered instead (docs/decisions/0013).
   const work =
-    reading === null
-      ? Effect.succeed(failedWith('internal'))
-      : reading._tag === 'Single'
-        ? processAnswer(source, reading.parse, context)
-        : processPages(source, reading.mapping, reading.maxPages, context);
+    source.adapter === 'rendered-page'
+      ? processRendered(source, context)
+      : processFetched(source, context);
   // The defect itself may hold fetched or configured text, so it is dropped unread.
   return work.pipe(Effect.catchDefect(() => Effect.succeed(failedWith('internal'))));
 };
@@ -460,8 +541,10 @@ const nextMarkers = (
 const safeDuration = (millis: number): number =>
   Number.isSafeInteger(millis) && millis > 0 ? Math.min(millis, 1_000_000_000) : 0;
 
-const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> = Effect.gen(
-  function* () {
+const collect = (
+  adapters: ReadonlySet<AdapterType>,
+): Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> =>
+  Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
     yield* log({ event: 'run_started' });
     const store = yield* Store;
@@ -491,7 +574,8 @@ const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> 
     const readmeText = yield* readText(store, README_PATH);
     const digestText = yield* readText(store, digestPath(today));
 
-    // 4. The sources that are due by their stored check times, each one at a time.
+    // 4. The sources of this run's adapters that are due by their stored check times, each
+    // one at a time. Every other source is left as it is.
     const storedMarkers = new Map<string, SourceMarkers>();
     const checkedMillis = new Map<SourceId, number>();
     for (const entry of markersFile.value.sources) {
@@ -499,7 +583,9 @@ const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> 
       // The decoder admits only instants that exist, so the parse gives a finite number.
       if (entry.checked !== null) checkedMillis.set(entry.source, Date.parse(entry.checked));
     }
-    const selected = selectSources(config, startedAt, checkedMillis);
+    const selected = selectSources(config, startedAt, checkedMillis).filter((source) =>
+      adapters.has(source.adapter),
+    );
     const incoming: Array<Evidence> = [];
     const outcomes: Array<{ readonly source: SourceId; readonly outcome: RunOutcome }> = [];
     const markerUpdates: Array<readonly [SourceId, NewMarkers]> = [];
@@ -587,14 +673,22 @@ const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> 
       duration_ms: safeDuration(finishedAt - startedAt),
     });
     return summary;
-  },
-);
+  });
 
 /**
- * One collection run. Fails only with a RunFailure: `config` or `storage` before anything is
- * fetched or written, `storage` when a write fails, and `internal` for a defect outside the
- * processing of a single source, whose message is dropped unread.
+ * One collection run over the sources of `options.adapters`. Fails only with a RunFailure:
+ * `config` or `storage` before anything is fetched or written, `storage` when a write fails,
+ * and `internal` for a defect outside the processing of a single source, whose message is
+ * dropped unread. A Renderer is used when one is provided; it is never required.
  */
-export const run: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> = collect.pipe(
-  Effect.catchDefect(() => Effect.fail(runFailure('internal'))),
-);
+export const runWith = (
+  options: RunOptions,
+): Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> =>
+  Effect.suspend(() => collect(new Set<AdapterType>(options.adapters ?? DEFAULT_ADAPTERS))).pipe(
+    Effect.catchDefect(() => Effect.fail(runFailure('internal'))),
+  );
+
+/** One collection run over every adapter except `rendered-page`: runWith({ adapters: null }). */
+export const run: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> = runWith({
+  adapters: null,
+});

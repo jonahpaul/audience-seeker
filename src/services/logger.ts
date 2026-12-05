@@ -54,7 +54,8 @@ const EVENTS: ReadonlyArray<LogEventName> = [
   'run_finished',
   'log_rejected',
 ];
-const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed', 'page'];
+// 'rendered-page' since docs/decisions/0013, rule 7.
+const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed', 'page', 'rendered-page'];
 const ERROR_CLASSES: ReadonlyArray<ErrorClass> = [
   'network',
   'timeout',

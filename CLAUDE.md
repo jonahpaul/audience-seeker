@@ -39,7 +39,7 @@ vp test run tests/unit/foo.test.ts    # single file, for the edit loop
 vp fmt                                # formatting is explicit; never auto-fix inside verify/hooks/CI
 vp run check:types                    # tsc --noEmit, the authoritative type gate
 vp hooks enable && vp hooks status    # install the .vite-hooks/ dispatcher per clone
-vp run collect                        # one real collection over $CIVIC_PRIVATE_DIR: live requests; CIVIC_DRY_RUN=1 still fetches but writes nothing
+vp run collect                        # one real collection over $CIVIC_PRIVATE_DIR: live requests; CIVIC_DRY_RUN=1 still fetches but writes nothing; CIVIC_ADAPTERS=a,b reads only those adapters (unset: all except rendered-page)
 ```
 
 Never use `--no-verify` or `VP_GIT_HOOKS=0`, and never change `core.hooksPath` to get past a gate.

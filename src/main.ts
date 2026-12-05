@@ -9,18 +9,20 @@
 // exit code alone: a defect's message is never read, because it can hold fetched or configured
 // text, and a defect in the log sink is dropped so that it cannot stop the run.
 //
-// When the file is run directly it reads CIVIC_PRIVATE_DIR, CIVIC_DRY_RUN and its arguments,
-// runs `program` with the production fetcher and a sink that writes to standard output, and
-// exits with the code. Importing it starts nothing.
+// When the file is run directly it reads CIVIC_PRIVATE_DIR, CIVIC_DRY_RUN, CIVIC_ADAPTERS and
+// its arguments, runs `program` with the production fetcher and a sink that writes to standard
+// output, and exits with the code. Importing it starts nothing. CIVIC_ADAPTERS names the
+// adapters the run reads (docs/decisions/0013); unset, every adapter but rendered-page.
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
 import { Cause, Effect, Layer } from 'effect';
 
+import { ADAPTER_TYPES, type AdapterType } from './domain/config.js';
 import { FetcherLive } from './layers/fetcher-live.js';
 import { LogStdout } from './layers/log-stdout.js';
 import { StoreDryRun, StoreLive } from './layers/store-live.js';
-import { run, type RunFailure } from './pipeline/run.js';
+import { type RunFailure, runWith } from './pipeline/run.js';
 import type { Fetcher } from './services/fetcher.js';
 import { LogSink } from './services/logger.js';
 import type { Store } from './services/store.js';
@@ -28,6 +30,8 @@ import type { Store } from './services/store.js';
 export interface MainOptions {
   readonly root: string | undefined; // the private checkout; from CIVIC_PRIVATE_DIR
   readonly dryRun: boolean; // from the --dry-run argument or CIVIC_DRY_RUN=1
+  // From CIVIC_ADAPTERS (docs/decisions/0013). Absent: every adapter except rendered-page.
+  readonly adapters?: ReadonlyArray<AdapterType>;
 }
 
 const EXIT_FINISHED = 0;
@@ -73,7 +77,7 @@ export const programWith = (
     const quiet = {
       write: (line: string) => sink.write(line).pipe(Effect.catchDefect(() => Effect.void)),
     };
-    return yield* run.pipe(
+    return yield* runWith({ adapters: options.adapters ?? null }).pipe(
       Effect.provide(storeLayer),
       Effect.provideService(LogSink, quiet),
       Effect.matchCause({ onSuccess: () => EXIT_FINISHED, onFailure: codeOf }),
@@ -97,12 +101,33 @@ export const program = (options: MainOptions): Effect.Effect<number, never, Fetc
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
+/** Marks a CIVIC_ADAPTERS value that is refused. */
+const REFUSED = Symbol('refused');
+
+/**
+ * The adapters named by CIVIC_ADAPTERS (docs/decisions/0013): undefined when it is unset or
+ * empty; REFUSED for an unknown name, an empty element or a repeated name. Names are matched
+ * exactly, so a space or another case is an unknown name.
+ */
+const adaptersFrom = (
+  value: string | undefined,
+): ReadonlyArray<AdapterType> | undefined | typeof REFUSED => {
+  if (value === undefined || value === '') return undefined;
+  const adapters: Array<AdapterType> = [];
+  for (const name of value.split(',')) {
+    const adapter = ADAPTER_TYPES.find((known) => known === name);
+    if (adapter === undefined || adapters.includes(adapter)) return REFUSED;
+    adapters.push(adapter);
+  }
+  return adapters;
+};
+
 /**
  * The options from the arguments and the environment, or null when they cannot be used: an
- * argument other than `--dry-run`, or a CIVIC_DRY_RUN other than unset, empty, `0` or `1`.
- * An unknown value is refused rather than read as a real run.
+ * argument other than `--dry-run`, a CIVIC_DRY_RUN other than unset, empty, `0` or `1`, or a
+ * CIVIC_ADAPTERS that is refused. An unknown value is refused rather than read as a real run.
  */
-const optionsFrom = (args: ReadonlyArray<string>, env: Environment): MainOptions | null => {
+export const optionsFrom = (args: ReadonlyArray<string>, env: Environment): MainOptions | null => {
   let dryRun = false;
   for (const arg of args) {
     if (arg !== '--dry-run') return null;
@@ -111,7 +136,10 @@ const optionsFrom = (args: ReadonlyArray<string>, env: Environment): MainOptions
   const flag = env['CIVIC_DRY_RUN'];
   if (flag === '1') dryRun = true;
   else if (flag !== undefined && flag !== '' && flag !== '0') return null;
-  return { root: env['CIVIC_PRIVATE_DIR'], dryRun };
+  const adapters = adaptersFrom(env['CIVIC_ADAPTERS']);
+  if (adapters === REFUSED) return null;
+  const root = env['CIVIC_PRIVATE_DIR'];
+  return adapters === undefined ? { root, dryRun } : { root, dryRun, adapters };
 };
 
 /** Exits with `code` once standard output has taken every line written before it. */

@@ -1,5 +1,6 @@
 // Source configuration and source lifecycle (docs/decisions/0001, with when a source is due
-// from 0009 and the page object from 0011; contracts C01, C17, C23).
+// from 0009, the page object from 0011 and the render object from 0013; contracts C01, C17,
+// C23).
 //
 // Pure: no IO, no clock, no environment access. The current time is always passed in.
 //
@@ -25,7 +26,7 @@ import {
 } from './decoding.js';
 
 export type SourceStatus = 'candidate' | 'active' | 'retired';
-export type AdapterType = 'json-api' | 'feed' | 'page';
+export type AdapterType = 'json-api' | 'feed' | 'page' | 'rendered-page';
 export type SourceAuthority =
   | 'official_office'
   | 'subject_first_party'
@@ -54,7 +55,8 @@ export interface Source {
   readonly activeUntil?: string; // 'YYYY-MM-DD', inclusive
   readonly credentialEnv?: string; // the NAME of an environment variable
   readonly json?: JsonMapping; // present exactly when the adapter is 'json-api'
-  readonly page?: PageMapping; // present exactly when the adapter is 'page'
+  readonly page?: PageMapping; // present exactly when the adapter is 'page' or 'rendered-page'
+  readonly render?: RenderMapping; // present exactly when the adapter is 'rendered-page'
 }
 
 /**
@@ -89,6 +91,14 @@ export interface PageMapping {
   readonly item: string;
   readonly title?: string;
   readonly link?: string;
+}
+
+/**
+ * How a `rendered-page` source's page is finished before it is read (docs/decisions/0013): a
+ * CSS selector that must appear first, checked like the selectors of PageMapping.
+ */
+export interface RenderMapping {
+  readonly waitFor: string;
 }
 
 export interface SourcesConfig {
@@ -126,7 +136,13 @@ export interface ConfigError {
 // ---------------------------------------------------------------------------------------
 
 const STATUSES: ReadonlyArray<SourceStatus> = ['candidate', 'active', 'retired'];
-const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed', 'page'];
+/** Every adapter type, in a fixed order. */
+export const ADAPTER_TYPES: ReadonlyArray<AdapterType> = [
+  'json-api',
+  'feed',
+  'page',
+  'rendered-page',
+];
 
 const TOP_LEVEL_KEYS: ReadonlyArray<string> = ['tick_minutes', 'time_zone', 'sources'];
 const SOURCE_KEYS: ReadonlyArray<string> = [
@@ -142,6 +158,7 @@ const SOURCE_KEYS: ReadonlyArray<string> = [
   'credential_env',
   'json',
   'page',
+  'render',
 ];
 const JSON_KEYS: ReadonlyArray<string> = [
   'items',
@@ -156,6 +173,8 @@ const JSON_KEYS: ReadonlyArray<string> = [
 ];
 
 const PAGE_KEYS: ReadonlyArray<string> = ['container', 'item', 'title', 'link'];
+
+const RENDER_KEYS: ReadonlyArray<string> = ['wait_for'];
 
 /** The page limit of a paged json-api source (docs/decisions/0010). */
 const MIN_MAX_PAGES = 2;
@@ -561,6 +580,28 @@ const decodePageMapping = (raw: unknown, path: string, issues: Issues): PageMapp
 };
 
 // ---------------------------------------------------------------------------------------
+// Render mapping (docs/decisions/0013)
+// ---------------------------------------------------------------------------------------
+
+/** The render object of a rendered-page source, or undefined after recording its issues. */
+const decodeRenderMapping = (
+  raw: unknown,
+  path: string,
+  issues: Issues,
+): RenderMapping | undefined => {
+  if (!isRecord(raw)) {
+    issues.add(path, 'wrong_type');
+    return undefined;
+  }
+  const at = (key: string): string => `${path}.${key}`;
+  if (hasUnknownKey(raw, RENDER_KEYS)) issues.add(at(UNKNOWN), 'unknown_key');
+  // The same limits as the selectors of the page object (docs/decisions/0011).
+  const waitFor = decodeSelector(raw, 'wait_for', at('wait_for'), true, issues);
+  if (waitFor === undefined) return undefined;
+  return { waitFor };
+};
+
+// ---------------------------------------------------------------------------------------
 // Decoding
 // ---------------------------------------------------------------------------------------
 
@@ -619,13 +660,15 @@ const decodeSource = (
   }
 
   const status = oneOf(own(raw, 'status'), STATUSES, at('status'), local);
-  const adapter = oneOf(own(raw, 'adapter'), ADAPTERS, at('adapter'), local);
+  const adapter = oneOf(own(raw, 'adapter'), ADAPTER_TYPES, at('adapter'), local);
   const authority = oneOf(own(raw, 'authority'), AUTHORITIES, at('authority'), local);
 
   const url = requiredString(own(raw, 'url'), at('url'), local);
   if (url !== undefined) checkUrl(url, at('url'), local);
   // A plain http address: a paged json object may not follow next addresses from it (0010).
   const urlIsHttp = url !== undefined && parseHttpUrl(url)?.protocol === 'http:';
+  // A rendered page is opened only over https (docs/decisions/0013, rule 1).
+  if (urlIsHttp && adapter === 'rendered-page') local.add(at('url'), 'invalid_value');
 
   const cadence = requiredNumber(own(raw, 'cadence_minutes'), at('cadence_minutes'), local);
   if (cadence !== undefined) {
@@ -666,21 +709,33 @@ const decodeSource = (
   let json: JsonMapping | undefined;
   if (rawJson === ABSENT) {
     if (adapter === 'json-api') local.add(at('json'), 'missing');
-  } else if (adapter === 'feed' || adapter === 'page') {
+  } else if (adapter === 'feed' || adapter === 'page' || adapter === 'rendered-page') {
     local.add(at('json'), 'invalid_value');
   } else {
     json = decodeJsonMapping(rawJson, at('json'), urlIsHttp, local);
   }
 
-  // Likewise a page source carries its page object (docs/decisions/0011) and no other does.
+  // Likewise a page source carries its page object (docs/decisions/0011), as does a
+  // rendered-page source (docs/decisions/0013), and no other does.
   const rawPage = own(raw, 'page');
   let page: PageMapping | undefined;
   if (rawPage === ABSENT) {
-    if (adapter === 'page') local.add(at('page'), 'missing');
+    if (adapter === 'page' || adapter === 'rendered-page') local.add(at('page'), 'missing');
   } else if (adapter === 'feed' || adapter === 'json-api') {
     local.add(at('page'), 'invalid_value');
   } else {
     page = decodePageMapping(rawPage, at('page'), local);
+  }
+
+  // A rendered-page source carries its render object (docs/decisions/0013) and no other does.
+  const rawRender = own(raw, 'render');
+  let render: RenderMapping | undefined;
+  if (rawRender === ABSENT) {
+    if (adapter === 'rendered-page') local.add(at('render'), 'missing');
+  } else if (adapter === 'feed' || adapter === 'json-api' || adapter === 'page') {
+    local.add(at('render'), 'invalid_value');
+  } else {
+    render = decodeRenderMapping(rawRender, at('render'), local);
   }
 
   for (const issue of local.sorted()) issues.add(issue.path, issue.code);
@@ -694,7 +749,8 @@ const decodeSource = (
     cadence === undefined ||
     typeof roleTitles !== 'boolean' ||
     (adapter === 'json-api' && json === undefined) ||
-    (adapter === 'page' && page === undefined)
+    (adapter === 'page' && page === undefined) ||
+    (adapter === 'rendered-page' && (page === undefined || render === undefined))
   ) {
     return undefined;
   }
@@ -711,6 +767,7 @@ const decodeSource = (
     ...(env.value === undefined ? {} : { credentialEnv: env.value }),
     ...(json === undefined ? {} : { json }),
     ...(page === undefined ? {} : { page }),
+    ...(render === undefined ? {} : { render }),
   };
 };
 

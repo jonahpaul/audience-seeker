@@ -38,6 +38,7 @@ Findings from reviews that do not affect the first working collector and are def
 
 - **One oversized entry fails a whole listing** (`src/layers/fetcher-live.ts`, `src/pipeline/run.ts`; same run). A JSON listing had one page of 2.9 MB at 50 entries per page, over the 2 MB response limit, because a few entries are very large. The source fails with `too_large` on every run and no smaller page size avoids it. Direction: decide whether a per-source response limit belongs in configuration, with a tested upper bound.
 - **A failing source is still requested on every run** (already listed above) matters more for a source that refuses the job: it is asked again every 30 minutes. Since 0012 a source that answers 429 waits for its next slot; any other refused source is still set to `candidate` by hand.
+- **An active source that no job reads still looks healthy** (`src/pipeline/run.ts`, `src/domain/health.ts`; review of 0013 part A). A source whose adapter no run selects, or whose job has stopped, keeps its last health row and is named in no log line. Direction: mark an active source as overdue when its `checked` is older than a few cadence slots, by date only, so the dashboard stays stable.
 
 ## Workflows
 

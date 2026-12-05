@@ -1,7 +1,8 @@
 // Test layers for the collection run (docs/decisions/0006, "Services"): a fetcher that answers
 // from a map of address to response or failure and records every request, an in-memory store
 // that records its writes in order and can be told to fail a read or a write, and a log sink
-// that collects lines. Nothing here touches the network, the file system or the real clock.
+// that collects lines; and, since 0013, a renderer that answers from a map of address to finished
+// HTML or failure. Nothing here touches the network, the file system or the real clock.
 //
 // The shapes below repeat the note's declarations, so these helpers keep their types while the
 // service modules are missing; the layers are checked against the real services once they exist.
@@ -90,6 +91,59 @@ export function testFetcher(answers: Map<string, FetchAnswer> = new Map()) {
 }
 
 type FetchEffect = Effect.Effect<FetchResponseShape, FetchFailureShape>;
+
+// The renderer of docs/decisions/0013, part A. Its shapes repeat the note's declarations and this
+// file does not import src/services/renderer.ts, so the tests that do not render keep loading
+// while that module is missing. A test provides `render` as the Renderer service itself.
+
+export interface RenderRequestShape {
+  readonly url: string;
+  readonly waitFor: string;
+}
+
+export type RenderErrorClass = 'network' | 'timeout' | 'too_large' | 'internal';
+
+export interface RenderFailureShape {
+  readonly _tag: 'RenderFailure';
+  readonly errorClass: RenderErrorClass;
+}
+
+/** The finished HTML of the page, or the failure the renderer gives for it. */
+export type RenderAnswer = string | RenderFailureShape;
+
+export const RENDER_ERROR_CLASSES: ReadonlyArray<RenderErrorClass> = [
+  'network',
+  'timeout',
+  'too_large',
+  'internal',
+];
+
+export const renderFailure = (errorClass: RenderErrorClass): RenderFailureShape => ({
+  _tag: 'RenderFailure',
+  errorClass,
+});
+
+type RenderEffect = Effect.Effect<string, RenderFailureShape>;
+
+/**
+ * A renderer that answers from `answers`, looked up by the exact address. An address that is
+ * not in the map fails with `network`. The map is read on every call, so a test may change it
+ * between runs. Every request is recorded, in order, as a plain copy of its two fields.
+ */
+export function testRenderer(answers: Map<string, RenderAnswer> = new Map()) {
+  const requests: Array<RenderRequestShape> = [];
+  const answer = (request: RenderRequestShape): RenderEffect => {
+    requests.push({ url: request.url, waitFor: request.waitFor });
+    const found = answers.get(request.url);
+    if (found === undefined) return Effect.fail(renderFailure('network'));
+    if (typeof found !== 'string') return Effect.fail(found);
+    return Effect.succeed(found);
+  };
+  const render = (request: RenderRequestShape): RenderEffect => {
+    return Effect.suspend(() => answer(request));
+  };
+  return { answers, requests, render };
+}
 type StoreEffect<A> = Effect.Effect<A, StoreFailureShape>;
 
 export interface WriteRecord {
@@ -145,8 +199,9 @@ export function collectingSink() {
   return { lines, layer };
 }
 
-// The allow-list of docs/decisions/0002 (with `rate_limited` since 0012), written out again so
-// the check is independent of the logger. Each event maps to its required and optional fields.
+// The allow-list of docs/decisions/0002 (with `rate_limited` since 0012 and the adapter
+// `rendered-page` since 0013), written out again so the check is independent of the logger.
+// Each event maps to its required and optional fields.
 interface EventFields {
   readonly required: ReadonlyArray<string>;
   readonly optional: ReadonlyArray<string>;
@@ -163,7 +218,8 @@ const EVENT_FIELDS: Readonly<Record<string, EventFields>> = {
 };
 
 const COUNT_FIELDS = new Set(['sources', 'items', 'matched', 'stored', 'failed', 'duration_ms']);
-const ADAPTERS = new Set(['json-api', 'feed', 'page']);
+// 'rendered-page' since docs/decisions/0013, rule 7.
+const ADAPTERS = new Set(['json-api', 'feed', 'page', 'rendered-page']);
 const ERROR_CLASSES = new Set([
   'network',
   'timeout',

@@ -117,6 +117,13 @@ const EXAMPLE_PAGE = {
   },
 };
 
+// The decoded page and render objects of the example's rendered-page source (docs/decisions/0013),
+// spread in the same way so this file compiles before Source gains its render field.
+const EXAMPLE_RENDERED = {
+  page: { container: 'table.list', item: 'tr.entry', title: 'td.title', link: 'a' },
+  render: { waitFor: 'table.list tr.entry' },
+};
+
 describe('the example file (criterion 1)', () => {
   const expected: SourcesConfig = {
     tickMinutes: 30,
@@ -173,6 +180,17 @@ describe('the example file (criterion 1)', () => {
         roleTitlesApply: false,
         ...EXAMPLE_PAGE,
       },
+      // The note's example source, added to the example file by docs/decisions/0013.
+      {
+        id: asSourceId('src-006'),
+        status: 'active',
+        adapter: 'rendered-page',
+        url: 'https://permits.harborvale.example/list',
+        cadenceMinutes: 360,
+        authority: 'permit',
+        roleTitlesApply: true,
+        ...EXAMPLE_RENDERED,
+      },
     ],
   };
 
@@ -193,7 +211,8 @@ describe('the example file (criterion 1)', () => {
     // to Source['id'] must fail the type check. The runtime value is still a string.
     const decoded = decodeSuccess(readJson(exampleUrl));
     const decodedIds: ReadonlyArray<SourceId> = decoded.sources.map((s: Source) => s.id);
-    expect(decodedIds).toEqual(['src-001', 'src-002', 'src-003', 'src-004', 'src-005']);
+    // src-006 since docs/decisions/0013.
+    expect(decodedIds).toEqual(['src-001', 'src-002', 'src-003', 'src-004', 'src-005', 'src-006']);
     const plain = ['src', '001'].join('-');
     // @ts-expect-error A plain string is not a SourceId; only the decoder makes one.
     const notBranded: Source['id'] = plain;

@@ -1,8 +1,8 @@
-# 0013: Rendered-page adapter (proposal, not yet approved)
+# 0013: Rendered-page adapter
 
 Work item for build step 13 and contracts C03, C08, C12, C16 and C18. It reuses 0011 (the page adapter) for parsing.
 
-**Status: proposal.** It adds a dependency, a browser download and a second workflow. Each needs the owner's review before anything is built (see "Needs sign-off").
+**Status: approved by the owner on 2026-12-05**, including the dependency, the browser download and the second workflow listed under "Sign-off". It is built in two parts (see "Parts").
 
 ## Why
 
@@ -72,11 +72,71 @@ Configuration (`config/sources.example.json` gets an invented example):
 5. The live renderer, against a local test page served in the test: blocks a request to another host, refuses `http`, cuts off at the size limit, times out on a `wait_for` that never appears, and carries no cookie from one render to the next.
 6. Workflow rule test: the second workflow uses the same environment, the same concurrency group and the same step order for the key as the first.
 
-## Needs sign-off
+## Sign-off (given 2026-12-05)
 
 - **Dependency:** `playwright` 1.65.2, pinned exactly, with its Chromium headless shell (about 100 MB, downloaded by the workflow and once on a developer machine).
 - **Workflow:** a second scheduled workflow, and a browser-install step in it. The browser is dependency code and runs page scripts; it runs in the step that has no key, like the collector today (the shared-machine limitation of 0007 applies to it too).
 - **A first check before building:** one render of the real page from the scheduled job's network, to learn whether an automated browser is shown a challenge. If it is, the item stops there and the owner asks the page's operator.
+
+## Parts
+
+**Part A: everything except the browser.** No new dependency, default tests only.
+
+```ts
+// src/domain/config.ts
+export type AdapterType = 'json-api' | 'feed' | 'page' | 'rendered-page';
+export interface RenderMapping {
+  readonly waitFor: string;
+}
+// Source gains: readonly render?: RenderMapping;
+
+// src/services/renderer.ts (new)
+export interface RenderRequest {
+  readonly url: string;
+  readonly waitFor: string;
+}
+export interface RenderFailure {
+  readonly _tag: 'RenderFailure';
+  readonly errorClass: 'network' | 'timeout' | 'too_large' | 'internal';
+}
+export class Renderer extends Context.Service<
+  Renderer,
+  { readonly render: (request: RenderRequest) => Effect.Effect<string, RenderFailure> }
+>()('services/Renderer') {}
+
+// src/pipeline/run.ts
+export interface RunOptions {
+  /** The adapters this run reads. Null: every adapter except 'rendered-page'. */
+  readonly adapters: ReadonlyArray<AdapterType> | null;
+}
+export declare const runWith: (
+  options: RunOptions,
+) => Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink>;
+// `run` stays and equals runWith({ adapters: null }).
+
+// src/main.ts
+// MainOptions gains: readonly adapters?: ReadonlyArray<AdapterType>; // absent: as null above
+export declare const optionsFrom: (
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string | undefined>>,
+) => MainOptions | null;
+```
+
+Details of part A:
+
+- **Configuration.** `render` is `{ "wait_for": selector }`, the selector under the same limits as the selectors of 0011 (1 to 200 code points, no control characters). A `rendered-page` source needs both `page` and `render` and an `https` address. `render` on any other adapter is refused; so is a `rendered-page` source without `page` or without `render`. Unknown keys inside `render` are refused.
+- **The renderer is optional in the run.** The run looks the `Renderer` up when it meets a selected `rendered-page` source. When none is provided that source fails with `internal`; the run goes on. This keeps the run's requirements as they are.
+- **Reading.** One `render` call per source per run, with the source's address and `wait_for`. The answer goes through `parsePageItems` with the source's `page` mapping and address. A `RenderFailure` gives the outcome `failed` with its class; a parse failure gives `malformed`. A rendered source has no validators: an `ok` answer stores `checked` with `etag` and `last_modified` null. The fetcher is never called for it.
+- **The run's own limits (added after review).** The run does not rely on the renderer for its limits. A finished page longer than 2,000,000 characters (the string's length, in UTF-16 code units) is `too_large` and is not parsed. A render that has not answered after 60 seconds on the Clock is `timeout`, and the run goes on to the next source. Both are tested in the default suite with the test renderer.
+- **Selection.** A source is read only when its adapter is in the run's set. A source that is not selected is left exactly as it is: no request, no log line, its markers and health untouched, its stored evidence kept. `CIVIC_ADAPTERS` is a comma-separated list of adapter names with no spaces; unset or empty means absent. An unknown name, an empty element or a repeated name makes `optionsFrom` return null, like a bad `CIVIC_DRY_RUN`.
+- **Logs.** `rendered-page` joins the logger's adapter allow-list.
+- **Settled while the tests were written.** An address that is not `https` on a rendered source is `invalid_value` at the source's `url`. A renderer that crashes instead of answering is that source failing with `internal`, with nothing of the crash in the log. `runWith({ adapters: [] })` reads nothing. The order of the names in `CIVIC_ADAPTERS` does not matter. The dashboard and the digest never name the adapter, so a rendered source's files are byte-identical to a page source's over the same HTML.
+
+Acceptance criteria 1 to 4 above are part A, plus: with no `Renderer` provided, a selected rendered source fails with `internal` and every other source is processed; with the default selection a configured rendered source is never read, and its markers entry, its health and its stored evidence are exactly as they were before the run; `optionsFrom` accepts and refuses as described.
+
+**Notes for part B from the review of part A.** The second workflow sets `CIVIC_ADAPTERS: rendered-page` as a literal, and its rule test asserts that: an empty value reads as the default selection and would turn the job into a second feed run. Its schedule and the source's cadence are chosen together, so that a late run cannot use up the next slot (a cadence shorter than the gap between runs is the simple way).
+
+**Part B: the browser.** The live `Renderer` (rules 1 to 4), the pinned dependency, an on-demand browser test tier that serves an invented page from inside the browser, the second workflow and its rule test (criteria 5 and 6). Checked by hand on 2026-12-05: an automated headless browser, with every other host blocked and no interaction, produced a finished page of this kind that the page adapter read in full.
 
 ## Out of scope
 
