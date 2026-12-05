@@ -28,6 +28,9 @@ Findings from reviews that do not affect the first working collector and are def
 
 - **A source that keeps failing is requested on every run** (`src/pipeline/run.ts`; review of 0009). `checked` moves only after a usable answer, so a daily source that returns an error is tried 48 times a day, and a paged source (0010) up to its page limit each time. A host may answer that with a block. Direction: record the tick of the last attempt and wait longer after repeated failures.
 
+- **The run has no time budget of its own** (`src/pipeline/run.ts`, `.github/workflows/collect.yml`; review of 0010). A paged source is limited to 180 seconds, but many slow sources together could still pass the job's time limit, and a job that is ended writes nothing. Direction: a budget for the whole run, after which the remaining sources are left for the next run and what was read is written.
+- **A paged source whose host has moved shows a format change** (`src/pipeline/run.ts`; review of 0010). The first page follows the redirect, the next address then names the new host and is refused. The label points at the page format when the configured address is what is out of date.
+
 ## Workflows
 
 - **Dependency code and the deploy key share a machine** (`.github/workflows/collect.yml`; 0007). The key is absent while dependency code runs, but that code has administrator rights on a hosted runner and could tamper with the scripts the later keyed step runs, or leave a process behind. Full separation needs a second job on a fresh machine, or a container for the collection step.

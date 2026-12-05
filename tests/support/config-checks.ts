@@ -33,7 +33,7 @@ export const SOURCE_KEYS: ReadonlyArray<string> = [
   'json',
 ];
 
-/** The keys of the `json` object of a json-api source (docs/decisions/0008). */
+/** The keys of the `json` object of a json-api source (docs/decisions/0008 and 0010). */
 export const JSON_KEYS: ReadonlyArray<string> = [
   'items',
   'key',
@@ -42,6 +42,8 @@ export const JSON_KEYS: ReadonlyArray<string> = [
   'text',
   'published_at',
   'published_at_is_utc',
+  'next',
+  'max_pages',
 ];
 
 export const ISSUE_CODES: ReadonlyArray<ConfigIssueCode> = [

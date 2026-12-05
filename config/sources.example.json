@@ -40,6 +40,24 @@
       "cadence_minutes": 1440,
       "authority": "organizer_first_party",
       "role_titles_apply": false
+    },
+    {
+      "id": "src-004",
+      "status": "active",
+      "adapter": "json-api",
+      "url": "https://listings.harborvale.example/api/events?per_page=100",
+      "cadence_minutes": 1440,
+      "authority": "organizer_first_party",
+      "role_titles_apply": false,
+      "json": {
+        "items": "data",
+        "key": "id",
+        "url": "page_url",
+        "title": "title",
+        "text": "description",
+        "next": "next",
+        "max_pages": 60
+      }
     }
   ]
 }

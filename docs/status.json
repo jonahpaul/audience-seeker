@@ -92,7 +92,14 @@
       "id": 12,
       "phase": 3,
       "name": "Page-hash, events-API and platform-scan adapters",
-      "status": "not_started"
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0010-paged-json-sources.md",
+        "tests/unit/json-api.page.test.ts",
+        "tests/unit/config.json-paging.test.ts",
+        "tests/integration/run.paged.test.ts",
+        "tests/integration/run.paged.extra.test.ts"
+      ]
     },
     {
       "id": 13,

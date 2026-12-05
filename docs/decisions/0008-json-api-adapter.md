@@ -46,11 +46,13 @@ export declare const parseJsonItems: (
 - `key`: a string or a finite number, taken as text; anything else, or empty after trimming, falls back to the link; with neither, the element is skipped.
 - `url`, `title`, `text`: used only when the value is a string. `title` and `text` go through `toPlainText` (0006): these APIs return markup. A missing title or text is the empty string.
 - `published_at`: used only when the value is a string, passed on as written. With `published_at_is_utc`, a value in the form `YYYY-MM-DDTHH:mm:ss` with no offset gets `Z` appended, so 0004's strict reader accepts it; any other form is passed on unchanged and 0004 decides.
-- Nothing in the body is executed or followed (C12). Parsing is linear in the size of the body.
+- Nothing in the body is executed or followed (C12). Parsing is linear in the size of the body. _Extended by 0010:_ a paged source's mapping may name a `next` path, whose address the run follows under 0010's rules; the adapter only returns it as text.
 
 ## The run
 
 0006's rule that a `json-api` source is counted as failed is replaced: it is fetched like any other selected source and parsed with its mapping. Everything else in the run is unchanged, including markers, health and the handling of a malformed answer.
+
+_Extended by 0010:_ one answer is the whole listing only for a source whose mapping names no `next`. A paged source is read page after page, sends no conditional headers and stores no validators.
 
 ## Details settled with the tests
 

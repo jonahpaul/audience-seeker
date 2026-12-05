@@ -69,6 +69,13 @@ export interface JsonMapping {
   readonly text?: string;
   readonly publishedAt?: string;
   readonly publishedAtIsUtc: boolean;
+  /**
+   * The path to the address of the next page (docs/decisions/0010). Present together with
+   * `maxPages` or not at all; only on a source whose address is https.
+   */
+  readonly next?: string;
+  /** The most pages requested in one run, from 2 to 100 (docs/decisions/0010). */
+  readonly maxPages?: number;
 }
 
 export interface SourcesConfig {
@@ -130,7 +137,13 @@ const JSON_KEYS: ReadonlyArray<string> = [
   'text',
   'published_at',
   'published_at_is_utc',
+  'next',
+  'max_pages',
 ];
+
+/** The page limit of a paged json-api source (docs/decisions/0010). */
+const MIN_MAX_PAGES = 2;
+const MAX_MAX_PAGES = 100;
 
 /** One name of a JSON path; names that lead to a prototype are refused separately. */
 const PATH_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -296,7 +309,7 @@ const checkUrl = (value: string, path: string, issues: Issues): void => {
 };
 
 // ---------------------------------------------------------------------------------------
-// JSON mapping (docs/decisions/0008)
+// JSON mapping (docs/decisions/0008, with paging from 0010)
 // ---------------------------------------------------------------------------------------
 
 /** A dot-joined path of 1 to 8 names, none of which can reach a prototype; '' when allowed. */
@@ -329,8 +342,80 @@ const decodeJsonPath = (
   return text;
 };
 
+interface Paging {
+  readonly ok: boolean;
+  readonly next: string | undefined;
+  readonly maxPages: number | undefined;
+}
+
+/**
+ * `next` and `max_pages` (docs/decisions/0010): both or neither, `next` a path that is never
+ * empty, `max_pages` an integer from 2 to 100, and `next` only on a source whose address is
+ * https. `sourceIsHttp` is true only when the address decoded as a plain http address, so an
+ * address that is already refused adds no second issue here.
+ */
+const decodePaging = (
+  raw: Readonly<Record<string, unknown>>,
+  at: (key: string) => string,
+  sourceIsHttp: boolean,
+  issues: Issues,
+): Paging => {
+  const rawNext = own(raw, 'next');
+  const rawMaxPages = own(raw, 'max_pages');
+  let ok = true;
+
+  const next = decodeJsonPath(
+    raw,
+    'next',
+    at('next'),
+    { required: false, emptyAllowed: false },
+    issues,
+  );
+  if (rawNext !== ABSENT && next === undefined) ok = false;
+
+  let maxPages: number | undefined;
+  if (rawMaxPages !== ABSENT) {
+    if (typeof rawMaxPages !== 'number') {
+      issues.add(at('max_pages'), 'wrong_type');
+      ok = false;
+    } else if (
+      !Number.isInteger(rawMaxPages) ||
+      rawMaxPages < MIN_MAX_PAGES ||
+      rawMaxPages > MAX_MAX_PAGES
+    ) {
+      issues.add(at('max_pages'), 'invalid_value');
+      ok = false;
+    } else {
+      maxPages = rawMaxPages;
+    }
+  }
+
+  // One of the pair without the other: the absent one is missing.
+  if (rawNext !== ABSENT && rawMaxPages === ABSENT) {
+    issues.add(at('max_pages'), 'missing');
+    ok = false;
+  }
+  if (rawMaxPages !== ABSENT && rawNext === ABSENT) {
+    issues.add(at('next'), 'missing');
+    ok = false;
+  }
+
+  // A next address is followed only on the source's own https host (docs/decisions/0010).
+  if (next !== undefined && sourceIsHttp) {
+    issues.add(at('next'), 'invalid_value');
+    ok = false;
+  }
+
+  return ok ? { ok, next, maxPages } : { ok, next: undefined, maxPages: undefined };
+};
+
 /** The json object of a json-api source, or undefined after recording its issues. */
-const decodeJsonMapping = (raw: unknown, path: string, issues: Issues): JsonMapping | undefined => {
+const decodeJsonMapping = (
+  raw: unknown,
+  path: string,
+  sourceIsHttp: boolean,
+  issues: Issues,
+): JsonMapping | undefined => {
   if (!isRecord(raw)) {
     issues.add(path, 'wrong_type');
     return undefined;
@@ -363,11 +448,14 @@ const decodeJsonMapping = (raw: unknown, path: string, issues: Issues): JsonMapp
     }
   }
 
+  const paging = decodePaging(raw, at, sourceIsHttp, issues);
+
   if (
     items === undefined ||
     key === undefined ||
     title === undefined ||
-    publishedAtIsUtc === undefined
+    publishedAtIsUtc === undefined ||
+    !paging.ok
   ) {
     return undefined;
   }
@@ -379,6 +467,8 @@ const decodeJsonMapping = (raw: unknown, path: string, issues: Issues): JsonMapp
     ...(text === undefined ? {} : { text }),
     ...(publishedAt === undefined ? {} : { publishedAt }),
     publishedAtIsUtc,
+    ...(paging.next === undefined ? {} : { next: paging.next }),
+    ...(paging.maxPages === undefined ? {} : { maxPages: paging.maxPages }),
   };
 };
 
@@ -446,6 +536,8 @@ const decodeSource = (
 
   const url = requiredString(own(raw, 'url'), at('url'), local);
   if (url !== undefined) checkUrl(url, at('url'), local);
+  // A plain http address: a paged json object may not follow next addresses from it (0010).
+  const urlIsHttp = url !== undefined && parseHttpUrl(url)?.protocol === 'http:';
 
   const cadence = requiredNumber(own(raw, 'cadence_minutes'), at('cadence_minutes'), local);
   if (cadence !== undefined) {
@@ -489,7 +581,7 @@ const decodeSource = (
   } else if (adapter === 'feed') {
     local.add(at('json'), 'invalid_value');
   } else {
-    json = decodeJsonMapping(rawJson, at('json'), local);
+    json = decodeJsonMapping(rawJson, at('json'), urlIsHttp, local);
   }
 
   for (const issue of local.sorted()) issues.add(issue.path, issue.code);

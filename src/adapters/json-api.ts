@@ -1,9 +1,11 @@
-// JSON-API adapter (docs/decisions/0008; contracts C08 and C12): a JSON array of items to
-// FeedItems, through a mapping that comes from configuration.
+// JSON-API adapter (docs/decisions/0008, with pages from 0010; contracts C08 and C12): a JSON
+// array of items to FeedItems, through a mapping that comes from configuration.
 //
 // Pure and synchronous: no IO, no network, no clock. Everything here is fetched text, and it
 // is only ever read as data (C12): the body is parsed by the platform's JSON parser, which
-// builds values and runs nothing, and no value in it is followed anywhere.
+// builds values and runs nothing, and no value in it is followed here. The one address a
+// page may name, at the mapping's `next` path, is returned as text; the run decides whether
+// it may be requested.
 //
 // What it guards against:
 // - A changed or broken answer read as an empty list (C08). A body that is not JSON, or where
@@ -223,13 +225,11 @@ const readElement = (element: unknown, paths: Paths, isUtc: boolean): ReadElemen
 // Items
 // ---------------------------------------------------------------------------------------
 
-/** A JSON body to items through the source's mapping. Pure. */
-export const parseJsonItems = (
-  body: string,
+/** The items of a parsed document through the source's mapping (docs/decisions/0008). */
+const readItems = (
+  document: unknown,
   mapping: JsonMapping,
 ): Result.Result<ReadonlyArray<FeedItem>, Malformed> => {
-  const document = parseBody(body);
-  if (document === NOT_JSON) return Result.fail(MALFORMED);
   const list = follow(document, namesOf(mapping.items));
   if (!Array.isArray(list)) return Result.fail(MALFORMED);
   const elements: ReadonlyArray<unknown> = list;
@@ -253,4 +253,56 @@ export const parseJsonItems = (
   // element read has a title, is a renamed field or a changed answer (C08).
   if (count > 0 && (items.length === 0 || !anyTitle)) return Result.fail(MALFORMED);
   return Result.succeed(items);
+};
+
+/** A JSON body to items through the source's mapping. Pure. */
+export const parseJsonItems = (
+  body: string,
+  mapping: JsonMapping,
+): Result.Result<ReadonlyArray<FeedItem>, Malformed> => {
+  const document = parseBody(body);
+  if (document === NOT_JSON) return Result.fail(MALFORMED);
+  return readItems(document, mapping);
+};
+
+// ---------------------------------------------------------------------------------------
+// Pages (docs/decisions/0010)
+// ---------------------------------------------------------------------------------------
+
+/** One page of a paged listing: its items, and the next address as written, or null. */
+export interface JsonPage {
+  readonly items: ReadonlyArray<FeedItem>;
+  readonly next: string | null; // as written in the body, trimmed; null at the end
+}
+
+/**
+ * The value at the mapping's `next` path: null when the mapping names none, when the path
+ * leads nowhere or when the value is null; the trimmed text of a string that is not blank.
+ * Anything else (a number, an object, an array, a boolean, a blank string) is BAD_NEXT.
+ */
+const BAD_NEXT = Symbol('bad next');
+
+const readNext = (document: unknown, mapping: JsonMapping): string | null | typeof BAD_NEXT => {
+  if (mapping.next === undefined) return null;
+  const value = follow(document, namesOf(mapping.next));
+  if (value === NOWHERE || value === null) return null;
+  return trimmedString(value) ?? BAD_NEXT;
+};
+
+/**
+ * A JSON body to one page through the source's mapping. Pure. The next address is returned
+ * as data and is not checked or followed here (C12): whether it may be requested is the
+ * run's decision.
+ */
+export const parseJsonPage = (
+  body: string,
+  mapping: JsonMapping,
+): Result.Result<JsonPage, Malformed> => {
+  const document = parseBody(body);
+  if (document === NOT_JSON) return Result.fail(MALFORMED);
+  const items = readItems(document, mapping);
+  if (Result.isFailure(items)) return Result.fail(MALFORMED);
+  const next = readNext(document, mapping);
+  if (next === BAD_NEXT) return Result.fail(MALFORMED);
+  return Result.succeed({ items: items.success, next });
 };

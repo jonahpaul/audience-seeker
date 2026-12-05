@@ -91,6 +91,21 @@ const EXAMPLE_JSON = {
   },
 };
 
+// The decoded json object of the example's paged json-api source (docs/decisions/0010), spread
+// in the same way so this file compiles before JsonMapping gains next and maxPages.
+const EXAMPLE_PAGED_JSON = {
+  json: {
+    items: 'data',
+    key: 'id',
+    url: 'page_url',
+    title: 'title',
+    text: 'description',
+    next: 'next',
+    maxPages: 60,
+    publishedAtIsUtc: false,
+  },
+};
+
 describe('the example file (criterion 1)', () => {
   const expected: SourcesConfig = {
     tickMinutes: 30,
@@ -127,6 +142,16 @@ describe('the example file (criterion 1)', () => {
         authority: 'organizer_first_party',
         roleTitlesApply: false,
       },
+      {
+        id: asSourceId('src-004'),
+        status: 'active',
+        adapter: 'json-api',
+        url: 'https://listings.harborvale.example/api/events?per_page=100',
+        cadenceMinutes: 1440,
+        authority: 'organizer_first_party',
+        roleTitlesApply: false,
+        ...EXAMPLE_PAGED_JSON,
+      },
     ],
   };
 
@@ -147,7 +172,7 @@ describe('the example file (criterion 1)', () => {
     // to Source['id'] must fail the type check. The runtime value is still a string.
     const decoded = decodeSuccess(readJson(exampleUrl));
     const decodedIds: ReadonlyArray<SourceId> = decoded.sources.map((s: Source) => s.id);
-    expect(decodedIds).toEqual(['src-001', 'src-002', 'src-003']);
+    expect(decodedIds).toEqual(['src-001', 'src-002', 'src-003', 'src-004']);
     const plain = ['src', '001'].join('-');
     // @ts-expect-error A plain string is not a SourceId; only the decoder makes one.
     const notBranded: Source['id'] = plain;

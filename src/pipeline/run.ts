@@ -1,5 +1,5 @@
-// One collection run (docs/decisions/0006, "The run", with catch-up from 0009; contracts C08,
-// C09, C11, C13, C14, C16, C17).
+// One collection run (docs/decisions/0006, "The run", with catch-up from 0009 and paged JSON
+// sources from 0010; contracts C08, C09, C11, C12, C13, C14, C16, C17).
 //
 // Reads the configuration and the stored state, fetches the sources that are due by their
 // stored check times one at a time, keeps the items that mention the subject, and writes the
@@ -13,6 +13,10 @@
 //   processing is that source's outcome, and the run goes on.
 // - A source's check time moves only after a usable answer (`ok`), so a source that failed is
 //   tried again by the next run, even in the same slot.
+// - A paged source is all or nothing: a listing that failed or was cut short on any page
+//   keeps nothing of the run. A next address from fetched text is requested only on the
+//   source's own https host and port, once per run, and at most `max_pages` pages are read,
+//   within a time budget on the injected Clock.
 // - A file is written only when its text changes, state first, then the digest, then the
 //   dashboard; a failed write ends the run and leaves earlier files as written.
 // - Only the logger prints, and only counts, source ids, adapter types and error classes. A
@@ -20,9 +24,10 @@
 import { Clock, Effect, Result } from 'effect';
 
 import { type Malformed, parseFeed } from '../adapters/feed.js';
-import { parseJsonItems } from '../adapters/json-api.js';
+import { parseJsonItems, parseJsonPage } from '../adapters/json-api.js';
 import {
   decodeSourcesConfig,
+  type JsonMapping,
   selectSources,
   type Source,
   type SourceId,
@@ -30,6 +35,7 @@ import {
   tickStart,
 } from '../domain/config.js';
 import { localDate, utcInstantText } from '../domain/dates.js';
+import { parseHttpUrl } from '../domain/decoding.js';
 import {
   decodeHealthFile,
   encodeHealthFile,
@@ -190,13 +196,55 @@ interface SourceContext {
 
 type Parse = (body: string) => Result.Result<ReadonlyArray<FeedItem>, Malformed>;
 
-/** The parser for the source's adapter, or null when the source cannot be read. */
-const parserOf = (source: Source): Parse | null => {
-  if (source.adapter === 'feed') return parseFeed;
+/** How a source is read: one answer through a parser, or page after page (0010). */
+type Reading =
+  | { readonly _tag: 'Single'; readonly parse: Parse }
+  | { readonly _tag: 'Paged'; readonly mapping: JsonMapping; readonly maxPages: number };
+
+/** The decoder's upper bound for `max_pages`; a hand-built mapping is held to it as well. */
+const MAX_PAGES_LIMIT = 100;
+
+/** How the source's adapter reads it, or null when the source cannot be read. */
+const readingOf = (source: Source): Reading | null => {
+  if (source.adapter === 'feed') return { _tag: 'Single', parse: parseFeed };
   // A json-api source always carries its mapping once decoded; a hand-built one may not.
   const mapping = source.json;
   if (mapping === undefined) return null;
-  return (body) => parseJsonItems(body, mapping);
+  if (mapping.next === undefined) {
+    return { _tag: 'Single', parse: (body) => parseJsonItems(body, mapping) };
+  }
+  // Decoding gives `next` only together with a limit from 2 to 100; a hand-built one may not.
+  const maxPages = mapping.maxPages;
+  if (
+    maxPages === undefined ||
+    !Number.isInteger(maxPages) ||
+    maxPages < 1 ||
+    maxPages > MAX_PAGES_LIMIT
+  ) {
+    return null;
+  }
+  return { _tag: 'Paged', mapping, maxPages };
+};
+
+/** The result of a usable answer: the records of the items that mention the subject. */
+const okWith = (
+  source: Source,
+  items: ReadonlyArray<FeedItem>,
+  context: SourceContext,
+  markers: NewMarkers,
+): SourceResult => {
+  const records: Array<Evidence> = [];
+  for (const item of items) {
+    const record = makeEvidence({
+      item,
+      source,
+      subject: context.subject,
+      timeZone: context.config.timeZone,
+      today: context.today,
+    });
+    if (record !== null) records.push(record);
+  }
+  return { outcome: 'ok', errorClass: null, items: items.length, records, markers };
 };
 
 const processAnswer = (
@@ -225,33 +273,124 @@ const processAnswer = (
     const parsed = parse(response.body);
     // A malformed answer keeps the stored markers, even when it carries new ones.
     if (Result.isFailure(parsed)) return failedWith('malformed');
-    const records: Array<Evidence> = [];
-    for (const item of parsed.success) {
-      const record = makeEvidence({
-        item,
-        source,
-        subject: context.subject,
-        timeZone: context.config.timeZone,
-        today: context.today,
-      });
-      if (record !== null) records.push(record);
+    return okWith(source, parsed.success, context, {
+      etag: response.etag,
+      lastModified: response.lastModified,
+    });
+  });
+
+// ---------------------------------------------------------------------------------------
+// Paged sources (docs/decisions/0010)
+// ---------------------------------------------------------------------------------------
+
+/** `https://`, `HTTP://` and the like, with any further slashes the URL parser skips. */
+const SCHEME_AND_SLASHES = /^[A-Za-z]+:[/\\]*/;
+
+/**
+ * True when the authority of the address as written holds an `@`, even with empty user
+ * information (`https://@host/`), which the parsed URL no longer shows. The authority ends
+ * where the URL parser ends it for http and https: at `/`, `\`, `?` or `#`.
+ */
+const writtenWithUserInfo = (text: string): boolean => {
+  const rest = text.replace(SCHEME_AND_SLASHES, '');
+  const end = rest.search(/[/\\?#]/);
+  return (end === -1 ? rest : rest.slice(0, end)).includes('@');
+};
+
+/**
+ * The next address as a parsed URL when it may be requested, else null: an absolute https
+ * address, never resolved against another, with no user information and the same host and
+ * port as the source's address. The parser drops a default port, so `:443` equals none.
+ */
+const followable = (next: string, origin: URL): URL | null => {
+  const target = parseHttpUrl(next);
+  if (target === null || target.protocol !== 'https:' || origin.protocol !== 'https:') return null;
+  if (target.username !== '' || target.password !== '' || writtenWithUserInfo(next)) return null;
+  if (target.hostname !== origin.hostname || target.port !== origin.port) return null;
+  return target;
+};
+
+/**
+ * The time a paged source may spend (docs/decisions/0010, rule 8). The scheduled job has a
+ * fixed limit and state is written only at the end, so one slow listing must not use it up.
+ */
+const PAGED_BUDGET_MILLIS = 180_000;
+
+/** The address a request goes to, for telling whether it was requested before. */
+const requestKey = (url: URL): string => {
+  const copy = new URL(url.href);
+  copy.hash = ''; // a fragment is never sent
+  return copy.href;
+};
+
+/**
+ * A paged source, page after page from its configured address, one request at a time. All
+ * or nothing: the result is `ok` only when every page was read, and any failure, malformed
+ * page, refused or repeated next address, a listing longer than `maxPages`, or a used-up time
+ * budget gives a result with no items, no records and no markers, so nothing of this run is
+ * kept for the source.
+ */
+const processPages = (
+  source: Source,
+  mapping: JsonMapping,
+  maxPages: number,
+  context: SourceContext,
+): Effect.Effect<SourceResult> =>
+  Effect.gen(function* () {
+    const origin = parseHttpUrl(source.url);
+    // A decoded source's address always parses; a hand-built one may not.
+    if (origin === null) return failedWith('internal');
+    const requested = new Set<string>([requestKey(origin)]);
+    const items: Array<FeedItem> = [];
+    const earlierKeys = new Set<string>();
+    let url = source.url;
+    // The budget is measured on the injected Clock from just before the first request.
+    const startedAt = yield* Clock.currentTimeMillis;
+    for (let pages = 1; ; pages += 1) {
+      // No conditional headers: an unchanged first page says nothing about the others.
+      const answer = yield* Effect.result(
+        context.fetcher.fetch({ url, etag: null, lastModified: null }),
+      );
+      if (Result.isFailure(answer)) return failedWith(fetchClassOf(answer.failure));
+      const response = answer.success;
+      // "Not modified" only answers a conditional request, and none was made.
+      if (response._tag === 'NotModified') return failedWith('internal');
+      const parsed = parseJsonPage(response.body, mapping);
+      if (Result.isFailure(parsed)) return failedWith('malformed');
+      // An item whose key appeared on an earlier page is ignored and not counted.
+      const page = parsed.success;
+      for (const item of page.items) if (!earlierKeys.has(item.key)) items.push(item);
+      for (const item of page.items) earlierKeys.add(item.key);
+
+      if (page.next === null) break;
+      // A listing cut short by the limit must not look complete (C08).
+      if (pages >= maxPages) return failedWith('malformed');
+      const target = followable(page.next, origin);
+      if (target === null) return failedWith('malformed');
+      const key = requestKey(target);
+      if (requested.has(key)) return failedWith('malformed'); // a loop
+      requested.add(key);
+      // The time budget (0010, rule 8): a source that has used it requests no further page.
+      const elapsed = (yield* Clock.currentTimeMillis) - startedAt;
+      if (elapsed >= PAGED_BUDGET_MILLIS) return failedWith('timeout');
+      url = target.href;
     }
-    return {
-      outcome: 'ok',
-      errorClass: null,
-      items: parsed.success.length,
-      records,
-      markers: { etag: response.etag, lastModified: response.lastModified },
-    };
+    // No validators are stored for a paged source; ones stored earlier are dropped.
+    return okWith(source, items, context, { etag: null, lastModified: null });
   });
 
 /** One source's result. Never fails: a defect in its processing is its own `internal`. */
 const processSource = (source: Source, context: SourceContext): Effect.Effect<SourceResult> => {
   // Every adapter is fetched the same way and differs only in how the body is read
-  // (docs/decisions/0008 replaces 0006's rule for json-api sources).
-  const parse = parserOf(source);
+  // (docs/decisions/0008 replaces 0006's rule for json-api sources); a paged json-api source
+  // is read page after page (docs/decisions/0010).
+  const reading = readingOf(source);
   const work =
-    parse === null ? Effect.succeed(failedWith('internal')) : processAnswer(source, parse, context);
+    reading === null
+      ? Effect.succeed(failedWith('internal'))
+      : reading._tag === 'Single'
+        ? processAnswer(source, reading.parse, context)
+        : processPages(source, reading.mapping, reading.maxPages, context);
   // The defect itself may hold fetched or configured text, so it is dropped unread.
   return work.pipe(Effect.catchDefect(() => Effect.succeed(failedWith('internal'))));
 };
