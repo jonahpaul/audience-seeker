@@ -1,0 +1,44 @@
+> Generated file. Hand edits are overwritten. Notes go in `docs/`.
+
+# Dashboard
+
+As of 2026-03-14. [Latest digest](digest/2026-03-14.md)
+
+## New in the last seven days
+
+- **First seen 2026-03-14** · published 2026-03-13 18:30 UTC · major_news · name · ` src-001 ` · [source](https://news.harborvale.example/2026/03/harbor-festival)
+  - Title: ` Council sets date for harbor festival `
+  - Excerpt: ` Mara Quill will speak at the Lantern Hall on Friday. `
+- **First seen 2026-03-14** · published unknown · official_office · role title · ` src-002 ` · no link
+  - Title: `` Harbormaster to open the `Lantern` fair ``
+  - Excerpt: ` Ask @lanternfair-crew about #12 <b>tickets</b> `
+- **First seen 2026-03-10** · published 2026-03-09 07:05 UTC · subject_first_party · name · ` src-002 ` · [source](https://quill.harborvale.example/notes?x=1)
+  - Title: ` Notes from the Saltmarsh visit `
+  - Excerpt: ` Mara Quill wrote about the visit. `
+- **First seen 2026-03-10** · published 2026-03-09 07:05 UTC · wire · name · ` src-003 ` · [source](https://wire.harborvale.example/item?id=7&amp;lang=en)
+  - Title: ` Quill visits the Saltmarsh library `
+  - Excerpt: ` Mara Quill toured the library with ![pic](https://lure.example/p.png) staff. `
+
+## Earlier leads
+
+- **First seen 2026-03-01** · published 2026-03-01 00:00 UTC · organizer_first_party · role title · ` src-006 ` · [source](http://club.harborvale.example/events/spring)
+  - Title: ` Spring social at the Lantern Hall `
+  - Excerpt: ` The Harbormaster will attend the spring social. `
+- **First seen 2026-03-01** · published 2026-02-28 23:59 UTC · secondary · name · ` src-004 ` · [source](https://blog.saltmarsh.example/posts/quill-%28interview%29)
+  - Title: ` Quill | Saltmarsh Weekly `
+  - Excerpt: ```` Quill said ```be kind``` to the crowd ````
+- **First seen 2026-03-01** · published unknown · unknown · unknown · unknown · no link
+  - Title: unknown
+  - Excerpt: unknown
+- **First seen 2025-12-15** · published 2025-12-10 09:00 UTC · permit · name · ` src-005 ` · [source](https://permits.harborvale.example/p/88)
+  - Title: ` Permit 88: stage on Quay Street `
+  - Excerpt: ` Applicant named Mara Quill as a speaker. `
+
+2 older records are in state/evidence.json.
+
+## Source health
+
+1 source ok.
+
+- ` src-002 `: failing since 2026-03-12
+- ` src-003 `: format changed since 2026-03-10

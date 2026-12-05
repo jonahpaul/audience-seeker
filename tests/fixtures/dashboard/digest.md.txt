@@ -1,0 +1,16 @@
+> Generated file. Hand edits are overwritten.
+
+# Digest for 2026-03-14
+
+## New records
+
+- **First seen 2026-03-14** · published 2026-03-13 18:30 UTC · major_news · name · ` src-001 ` · [source](https://news.harborvale.example/2026/03/harbor-festival)
+  - Title: ` Council sets date for harbor festival `
+  - Excerpt: ` Mara Quill will speak at the Lantern Hall on Friday. `
+- **First seen 2026-03-14** · published unknown · official_office · role title · ` src-002 ` · no link
+  - Title: `` Harbormaster to open the `Lantern` fair ``
+  - Excerpt: ` Ask @lanternfair-crew about #12 <b>tickets</b> `
+
+## Source changes
+
+- ` src-002 `: failing since 2026-03-14

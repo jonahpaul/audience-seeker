@@ -186,7 +186,7 @@
       "id": "C12",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/unit/subject.match.test.ts"]
+      "evidence": ["tests/property/dashboard.property.test.ts", "tests/unit/subject.match.test.ts"]
     },
     {
       "id": "C13",
@@ -273,8 +273,12 @@
     {
       "id": "C24",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "tests/unit/dashboard.test.ts",
+        "tests/unit/digest.test.ts",
+        "tests/property/dashboard.property.test.ts"
+      ]
     }
   ]
 }
