@@ -46,7 +46,12 @@
       "id": 7,
       "phase": 1,
       "name": "Dashboard, digest and schedule",
-      "status": "not_started"
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0007-entry-point-and-schedule.md",
+        "scripts/collect-publish.selftest.mjs",
+        "tests/tooling/workflows.test.ts"
+      ]
     },
     {
       "id": 8,
@@ -212,7 +217,7 @@
       "id": "C14",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/integration/run.test.ts"]
+      "evidence": ["tests/integration/main.test.ts", "tests/integration/run.test.ts"]
     },
     {
       "id": "C15",

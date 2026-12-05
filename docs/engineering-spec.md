@@ -510,8 +510,12 @@ No source needs a key today. If one ever does, configuration holds the name of a
 
 1. Clone the private repository. The key is passed to this step only, through step-level `env`, loaded into an SSH agent for the step and removed at its end.
 2. Install with the frozen lockfile and run the pipeline. This step has no secret in its environment and no key on disk.
-3. Check that the changes touch only the allowed paths, commit, and push. The key is passed to this step only.
+3. Publish from a fresh clone: copy only the allowed paths (`README.md`, `state/`, `digest/`) into it, never delete a stored file, refuse to publish when the remote has moved since the run began, commit, and push. The key is passed to this step only, and nothing else in the run's folder is read or executed (`docs/decisions/0007-entry-point-and-schedule.md`).
 4. Send alerts. The notifier token is passed to this step only.
+
+Known limitation: the key is absent while dependency code runs, but both steps share one hosted machine on which that code has administrator rights. Keeping them apart in time stops accidental and naive misuse, not a dependency written to attack this job. Pinned versions, a frozen lockfile and disabled lifecycle scripts are the defense; a second job on a fresh machine is recorded in `docs/hardening-backlog.md`.
+
+The `collect` environment, its `main`-only branch rule and its secrets must exist before `collect.yml` reaches `main`: a workflow that names a missing environment makes the service create it without a branch rule.
 
 Further rules for every workflow:
 

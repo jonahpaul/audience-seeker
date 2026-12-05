@@ -23,6 +23,7 @@ The secret scan works today. It needs `betterleaks` on the PATH:
 sh scripts/secret-scan.sh all                    # also: staged | message FILE | refs | branch
 node --test scripts/secret-scan.selftest.mjs     # prove the setup still catches planted fakes
 node --test scripts/agent-guard.selftest.mjs     # prove the test author's limits hold
+node --test scripts/collect-publish.selftest.mjs # prove the publishing script trusts only the data files
 node --test scripts/gate.selftest.mjs            # on demand (about 15 s): prove the gate and hooks fail on broken input
 ```
 
@@ -38,6 +39,7 @@ vp test run tests/unit/foo.test.ts    # single file, for the edit loop
 vp fmt                                # formatting is explicit; never auto-fix inside verify/hooks/CI
 vp run check:types                    # tsc --noEmit, the authoritative type gate
 vp hooks enable && vp hooks status    # install the .vite-hooks/ dispatcher per clone
+vp run collect                        # one real collection over $CIVIC_PRIVATE_DIR: live requests; CIVIC_DRY_RUN=1 still fetches but writes nothing
 ```
 
 Never use `--no-verify` or `VP_GIT_HOOKS=0`, and never change `core.hooksPath` to get past a gate.

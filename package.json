@@ -7,6 +7,7 @@
     "check:types": "tsc --noEmit",
     "check:secrets": "sh scripts/secret-scan.sh all",
     "verify": "node scripts/verify.mjs",
+    "collect": "vpx --no-warnings src/main.ts",
     "hooks:enable": "vp hooks enable",
     "hooks:status": "vp hooks status"
   },

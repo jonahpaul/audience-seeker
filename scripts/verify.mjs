@@ -19,6 +19,7 @@ const steps = [
   ['sh', 'scripts/secret-scan.sh', 'all'],
   [node, '--test', 'scripts/secret-scan.selftest.mjs'],
   [node, '--test', 'scripts/agent-guard.selftest.mjs'],
+  [node, '--test', 'scripts/collect-publish.selftest.mjs'],
   [vp, 'check'],
   [vp, 'run', 'check:types'],
   [vp, 'test', 'run'],

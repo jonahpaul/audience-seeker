@@ -20,3 +20,8 @@ Findings from reviews that do not affect the first working collector and are def
 - **`latest_digest` can name a digest that was never written** (`src/pipeline/run.ts`; 0006). State is written before the digest, so a failed digest write followed by a run on a later day leaves the dashboard's digest link pointing at a missing file.
 - **The network block covers `fetch`, `node:http` and `node:https` only** (`tests/support/block-network.ts`; 0006). `net`, `tls` and `WebSocket` are not blocked, and a worker thread started by a test gets an unblocked `fetch`.
 - **No test for a planted `.tmp` symbolic link in `StoreLive`** (0006). The behavior was checked by hand: the link is removed, not followed.
+
+## Workflows
+
+- **Dependency code and the deploy key share a machine** (`.github/workflows/collect.yml`; 0007). The key is absent while dependency code runs, but that code has administrator rights on a hosted runner and could tamper with the scripts the later keyed step runs, or leave a process behind. Full separation needs a second job on a fresh machine, or a container for the collection step.
+- **Workflow rule test, forms it misses** (`tests/tooling/workflows.test.ts`; review of 0007): `vpx`, `node_modules/.bin` and `shell:` are not treated as dependency code; `toJSON(secrets)`, `secrets['NAME']` and `secrets: inherit` are not seen as secret references; `set -e -x`, `bash -x` and `sh -x` are not seen as tracing; `format('{0}', inputs.x)` and `inputs['x']` inside a `run:` are not seen as interpolation.
