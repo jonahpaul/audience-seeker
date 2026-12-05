@@ -1,0 +1,31 @@
+{
+  "evidence": [
+    {
+      "authority": "official_office",
+      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "excerpt": "… the Harbormaster will open the quay \"market\" on Saturday …",
+      "first_seen": "2026-03-15",
+      "id": "ev-0d110f91059f347f9c54c102",
+      "item_key": "item-77",
+      "match": "role_title",
+      "published_at": null,
+      "source": "src-002",
+      "title": "Notice from the harbor office",
+      "url": null
+    },
+    {
+      "authority": "major_news",
+      "content_hash": "aae180934d02be63a3aa1d2fc889eca2f0c34f7c9c8641eecbbe4a87aefdfe8c",
+      "excerpt": "Council sets date for harbor festival The council said Mara Quill will speak at the Lantern Hall on Friday.",
+      "first_seen": "2026-03-14",
+      "id": "ev-a93d8aa1cb410e780d47dfc7",
+      "item_key": "tag:news.harborvale.example,2026:4471",
+      "match": "name",
+      "published_at": "2026-03-13T18:30:00.000Z",
+      "source": "src-001",
+      "title": "Council sets date for harbor festival",
+      "url": "https://news.harborvale.example/2026/03/harbor-festival"
+    }
+  ],
+  "version": 1
+}

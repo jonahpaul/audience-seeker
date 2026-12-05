@@ -8,6 +8,21 @@
 // and no library message is ever copied into it.
 import { Result } from 'effect';
 
+import { isRealDate, localDate } from './dates.js';
+import {
+  ABSENT,
+  AUTHORITIES,
+  hasUnknownKey,
+  isRecord,
+  Issues as IssueList,
+  oneOf,
+  own,
+  parseHttpUrl,
+  requiredString,
+  sourceIdOf,
+  UNKNOWN,
+} from './decoding.js';
+
 export type SourceStatus = 'candidate' | 'active' | 'retired';
 export type AdapterType = 'json-api' | 'feed';
 export type SourceAuthority =
@@ -19,7 +34,11 @@ export type SourceAuthority =
   | 'secondary'
   | 'permit';
 
-/** A source id that came out of `decodeSourcesConfig`. No other code in `src/` may create one. */
+/**
+ * A source id that came out of a decoder: `decodeSourcesConfig`, or the stored-state decoders
+ * of records.ts and health.ts. All make one only through `sourceIdOf` (decoding.ts), after
+ * the shape check. No other code in `src/` may create one.
+ */
 export type SourceId = string & { readonly __brand: 'SourceId' };
 
 export interface Source {
@@ -71,15 +90,6 @@ export interface ConfigError {
 
 const STATUSES: ReadonlyArray<SourceStatus> = ['candidate', 'active', 'retired'];
 const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed'];
-const AUTHORITIES: ReadonlyArray<SourceAuthority> = [
-  'official_office',
-  'subject_first_party',
-  'organizer_first_party',
-  'wire',
-  'major_news',
-  'secondary',
-  'permit',
-];
 
 const TOP_LEVEL_KEYS: ReadonlyArray<string> = ['tick_minutes', 'time_zone', 'sources'];
 const SOURCE_KEYS: ReadonlyArray<string> = [
@@ -95,12 +105,7 @@ const SOURCE_KEYS: ReadonlyArray<string> = [
   'credential_env',
 ];
 
-const UNKNOWN = '<unknown>';
-const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const ID_MIN = 2;
-const ID_MAX = 32;
 const ENV_VAR_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
-const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MAX_TICK_MINUTES = 1440;
 const MAX_CADENCE_MINUTES = 10080;
 
@@ -125,41 +130,12 @@ const CREDENTIAL_WORDS: ReadonlySet<string> = new Set([
 // Issue collection
 // ---------------------------------------------------------------------------------------
 
-class Issues {
-  private readonly seen = new Set<string>();
-  private readonly list: ConfigIssue[] = [];
+type Issues = IssueList<ConfigIssueCode>;
 
-  add(path: string, code: ConfigIssueCode): void {
-    const key = `${path}\u0000${code}`;
-    if (this.seen.has(key)) return;
-    this.seen.add(key);
-    this.list.push({ path, code });
-  }
-
-  get isEmpty(): boolean {
-    return this.list.length === 0;
-  }
-
-  toError(): ConfigError {
-    const issues = [...this.list].sort((a, b) =>
-      a.path < b.path ? -1 : a.path > b.path ? 1 : a.code < b.code ? -1 : a.code > b.code ? 1 : 0,
-    );
-    return { _tag: 'ConfigError', issues };
-  }
-}
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** The own value of `key`, or ABSENT when the object has no such own key. */
-const ABSENT = Symbol('absent');
-const own = (record: Readonly<Record<string, unknown>>, key: string): unknown =>
-  Object.hasOwn(record, key) ? record[key] : ABSENT;
-
-const hasUnknownKey = (
-  record: Readonly<Record<string, unknown>>,
-  known: ReadonlyArray<string>,
-): boolean => Object.keys(record).some((key) => !known.includes(key));
+const toConfigError = (issues: Issues): ConfigError => ({
+  _tag: 'ConfigError',
+  issues: issues.sorted(),
+});
 
 // ---------------------------------------------------------------------------------------
 // Field checks. Each returns the decoded value, or undefined after recording one issue.
@@ -171,13 +147,6 @@ const isPositiveIntegerUpTo = (value: number, max: number): boolean =>
 const requiredNumber = (value: unknown, path: string, issues: Issues): number | undefined => {
   if (value === ABSENT) issues.add(path, 'missing');
   else if (typeof value !== 'number') issues.add(path, 'wrong_type');
-  else return value;
-  return undefined;
-};
-
-const requiredString = (value: unknown, path: string, issues: Issues): string | undefined => {
-  if (value === ABSENT) issues.add(path, 'missing');
-  else if (typeof value !== 'string') issues.add(path, 'wrong_type');
   else return value;
   return undefined;
 };
@@ -196,19 +165,6 @@ const optionalString = (
   return { ok: true, value };
 };
 
-const oneOf = <T extends string>(
-  value: unknown,
-  allowed: ReadonlyArray<T>,
-  path: string,
-  issues: Issues,
-): T | undefined => {
-  const text = requiredString(value, path, issues);
-  if (text === undefined) return undefined;
-  const match = allowed.find((candidate) => candidate === text);
-  if (match === undefined) issues.add(path, 'invalid_value');
-  return match;
-};
-
 const isTimeZone = (value: string): boolean => {
   // An IANA name, not an offset such as "+05:00", which Intl would also accept.
   if (value === '' || value.startsWith('+') || value.startsWith('-')) return false;
@@ -219,22 +175,6 @@ const isTimeZone = (value: string): boolean => {
     // The runtime's message is discarded: it may repeat the rejected value.
     return false;
   }
-};
-
-const isLeapYear = (year: number): boolean =>
-  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-
-const daysInMonth = (year: number, month: number): number =>
-  month === 2 ? (isLeapYear(year) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
-
-/** True when the value is a real calendar date written 'YYYY-MM-DD'. Also used by subject.ts. */
-export const isCalendarDate = (value: string): boolean => {
-  const match = DATE_PATTERN.exec(value);
-  if (match === null) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
 };
 
 // ---------------------------------------------------------------------------------------
@@ -308,12 +248,8 @@ const queryParameterNames = (url: string): ReadonlyArray<string> => {
     .map((parameter) => parameter.split('=', 1)[0] ?? '');
 };
 
-const HTTP_SCHEME = /^https?:\/\//i;
-const NO_WHITESPACE_OR_CONTROL = /^[^\s\p{Cc}]+$/u;
-
 const checkUrl = (value: string, path: string, issues: Issues): void => {
-  const parsed =
-    HTTP_SCHEME.test(value) && NO_WHITESPACE_OR_CONTROL.test(value) ? URL.parse(value) : null;
+  const parsed = parseHttpUrl(value);
   if (parsed === null) {
     // Not an absolute http or https URL: nothing else about it is reported.
     issues.add(path, 'not_http_url');
@@ -367,21 +303,21 @@ const decodeSource = (
   }
   const at = (key: string): string => `${path}.${key}`;
   // A collector of this source's own issues, so that "did this source decode" is local.
-  const local = new Issues();
+  const local: Issues = new IssueList();
 
   if (hasUnknownKey(raw, SOURCE_KEYS)) local.add(at(UNKNOWN), 'unknown_key');
 
   const rawId = requiredString(own(raw, 'id'), at('id'), local);
   let id: SourceId | undefined;
   if (rawId !== undefined) {
-    if (rawId.length < ID_MIN || rawId.length > ID_MAX || !ID_PATTERN.test(rawId)) {
+    const shaped = sourceIdOf(rawId);
+    if (shaped === null) {
       local.add(at('id'), 'invalid_value');
-    } else if (seenIds.has(rawId)) {
+    } else if (seenIds.has(shaped)) {
       local.add(at('id'), 'duplicate_id');
     } else {
-      seenIds.add(rawId);
-      // The one place in src/ that makes a SourceId: the shape check above has just passed.
-      id = rawId as SourceId;
+      seenIds.add(shaped);
+      id = shaped;
     }
   }
 
@@ -408,7 +344,7 @@ const decodeSource = (
   const decodeDate = (key: string): string | undefined => {
     const { ok, value } = optionalString(own(raw, key), at(key), local);
     if (!ok || value === undefined) return undefined;
-    if (!isCalendarDate(value)) {
+    if (!isRealDate(value)) {
       local.add(at(key), 'invalid_date');
       return undefined;
     }
@@ -425,7 +361,7 @@ const decodeSource = (
     local.add(at('credential_env'), 'not_env_var_name');
   }
 
-  for (const issue of local.toError().issues) issues.add(issue.path, issue.code);
+  for (const issue of local.sorted()) issues.add(issue.path, issue.code);
   if (
     !local.isEmpty ||
     id === undefined ||
@@ -470,7 +406,7 @@ export const decodeSourcesConfig = (input: unknown): Result.Result<SourcesConfig
 };
 
 const decodeRecord = (input: unknown): Result.Result<SourcesConfig, ConfigError> => {
-  const issues = new Issues();
+  const issues: Issues = new IssueList();
   if (!isRecord(input)) return Result.fail(notAnObject());
 
   const { tickMinutes, timeZone } = decodeTop(input, issues);
@@ -491,7 +427,7 @@ const decodeRecord = (input: unknown): Result.Result<SourcesConfig, ConfigError>
   }
 
   if (!issues.isEmpty || tickMinutes === undefined || timeZone === undefined) {
-    return Result.fail(issues.toError());
+    return Result.fail(toConfigError(issues));
   }
   return Result.succeed({ tickMinutes, timeZone, sources });
 };
@@ -500,49 +436,16 @@ const decodeRecord = (input: unknown): Result.Result<SourcesConfig, ConfigError>
 // Lifecycle (C17)
 // ---------------------------------------------------------------------------------------
 
-const dateFormatters = new Map<string, Intl.DateTimeFormat>();
-
-const formatterFor = (timeZone: string): Intl.DateTimeFormat => {
-  const cached = dateFormatters.get(timeZone);
-  if (cached !== undefined) return cached;
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    calendar: 'iso8601',
-    numberingSystem: 'latn',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  dateFormatters.set(timeZone, formatter);
-  return formatter;
-};
-
-/** The calendar date of the instant in the zone, as 'YYYY-MM-DD'; undefined if unknown. */
-const localDate = (nowMillis: number, timeZone: string): string | undefined => {
-  if (!Number.isFinite(nowMillis)) return undefined;
-  try {
-    const parts = formatterFor(timeZone).formatToParts(nowMillis);
-    const part = (type: Intl.DateTimeFormatPartTypes): string =>
-      parts.find((p) => p.type === type)?.value ?? '';
-    const year = part('year').padStart(4, '0');
-    const date = `${year}-${part('month')}-${part('day')}`;
-    return DATE_PATTERN.test(date) ? date : undefined;
-  } catch {
-    // An unusable zone or instant: the date is unknown.
-    return undefined;
-  }
-};
-
 /** True when the source may be fetched at this instant: active, and inside its dates. */
 export const isFetchable = (source: Source, config: SourcesConfig, nowMillis: number): boolean => {
   if (source.status !== 'active') return false;
   // The date comes first: an unknown date is not inside any range, not even an open one.
   const today = localDate(nowMillis, config.timeZone);
-  if (today === undefined) return false;
+  if (today === null) return false;
   const { activeFrom, activeUntil } = source;
   // A hand-built source may carry a date that decoding would reject; it is never fetched.
-  if (activeFrom !== undefined && !isCalendarDate(activeFrom)) return false;
-  if (activeUntil !== undefined && !isCalendarDate(activeUntil)) return false;
+  if (activeFrom !== undefined && !isRealDate(activeFrom)) return false;
+  if (activeUntil !== undefined && !isRealDate(activeUntil)) return false;
   // Both sides are real 'YYYY-MM-DD' dates here, so string order is calendar order.
   if (activeFrom !== undefined && today < activeFrom) return false;
   if (activeUntil !== undefined && today > activeUntil) return false;

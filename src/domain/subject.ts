@@ -12,12 +12,17 @@
 // input can reach the error.
 import { Result } from 'effect';
 
+import type { ConfigError, ConfigIssueCode } from './config.js';
+import { isRealDate } from './dates.js';
 import {
-  isCalendarDate,
-  type ConfigError,
-  type ConfigIssue,
-  type ConfigIssueCode,
-} from './config.js';
+  ABSENT,
+  hasUnknownKey,
+  isRecord,
+  Issues as IssueList,
+  own,
+  requiredArray,
+  UNKNOWN,
+} from './decoding.js';
 
 export interface RoleTitle {
   readonly title: string;
@@ -113,7 +118,6 @@ const codePointCount = (text: string): number => {
 const TOP_LEVEL_KEYS: ReadonlyArray<string> = ['names', 'role_titles', 'excerpt_chars'];
 const ROLE_TITLE_KEYS: ReadonlyArray<string> = ['title', 'from', 'until'];
 
-const UNKNOWN = '<unknown>';
 const MIN_NAMES = 1;
 const MAX_NAMES = 50;
 const MAX_ROLE_TITLES = 20;
@@ -123,54 +127,12 @@ const MIN_EXCERPT_CHARS = 120;
 const MAX_EXCERPT_CHARS = 1000;
 const LETTER = /\p{L}/u;
 
-/** Issues unique by path and code; the error lists them sorted by path, then code. */
-class Issues {
-  private readonly seen = new Set<string>();
-  private readonly list: ConfigIssue[] = [];
+type Issues = IssueList<ConfigIssueCode>;
 
-  add(path: string, code: ConfigIssueCode): void {
-    const key = `${path}\u0000${code}`;
-    if (this.seen.has(key)) return;
-    this.seen.add(key);
-    this.list.push({ path, code });
-  }
-
-  get isEmpty(): boolean {
-    return this.list.length === 0;
-  }
-
-  toError(): ConfigError {
-    const issues = [...this.list].sort((a, b) =>
-      a.path < b.path ? -1 : a.path > b.path ? 1 : a.code < b.code ? -1 : a.code > b.code ? 1 : 0,
-    );
-    return { _tag: 'ConfigError', issues };
-  }
-}
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** The own value of `key`, or ABSENT when the object has no such own key. */
-const ABSENT = Symbol('absent');
-const own = (record: Readonly<Record<string, unknown>>, key: string): unknown =>
-  Object.hasOwn(record, key) ? record[key] : ABSENT;
-
-const hasUnknownKey = (
-  record: Readonly<Record<string, unknown>>,
-  known: ReadonlyArray<string>,
-): boolean => Object.keys(record).some((key) => !known.includes(key));
-
-/** A required array, or undefined after recording one issue at the path. */
-const requiredArray = (
-  value: unknown,
-  path: string,
-  issues: Issues,
-): ReadonlyArray<unknown> | undefined => {
-  if (value === ABSENT) issues.add(path, 'missing');
-  else if (!Array.isArray(value)) issues.add(path, 'wrong_type');
-  else return value;
-  return undefined;
-};
+const toConfigError = (issues: Issues): ConfigError => ({
+  _tag: 'ConfigError',
+  issues: issues.sorted(),
+});
 
 /**
  * A name or a title: a string with 2 to 100 code points after cleaning and at least one
@@ -201,7 +163,7 @@ const decodeOptionalDate = (value: unknown, path: string, issues: Issues): strin
     issues.add(path, 'wrong_type');
     return undefined;
   }
-  if (!isCalendarDate(value)) {
+  if (!isRealDate(value)) {
     issues.add(path, 'invalid_date');
     return undefined;
   }
@@ -232,7 +194,7 @@ const decodeRoleTitle = (raw: unknown, path: string, issues: Issues): RoleTitle 
     return undefined;
   }
   const at = (key: string): string => `${path}.${key}`;
-  const local = new Issues();
+  const local: Issues = new IssueList();
   if (hasUnknownKey(raw, ROLE_TITLE_KEYS)) local.add(at(UNKNOWN), 'unknown_key');
   const title = decodeLabel(own(raw, 'title'), at('title'), local);
   const from = decodeOptionalDate(own(raw, 'from'), at('from'), local);
@@ -241,7 +203,7 @@ const decodeRoleTitle = (raw: unknown, path: string, issues: Issues): RoleTitle 
   if (from !== undefined && until !== undefined && from > until) {
     local.add(at('from'), 'date_range_reversed');
   }
-  for (const issue of local.toError().issues) issues.add(issue.path, issue.code);
+  for (const issue of local.sorted()) issues.add(issue.path, issue.code);
   if (!local.isEmpty || title === undefined) return undefined;
   return {
     title,
@@ -284,7 +246,7 @@ const notAnObject = (): ConfigError => ({
 
 const decodeRecord = (input: unknown): Result.Result<SubjectConfig, ConfigError> => {
   if (!isRecord(input)) return Result.fail(notAnObject());
-  const issues = new Issues();
+  const issues: Issues = new IssueList();
   if (hasUnknownKey(input, TOP_LEVEL_KEYS)) issues.add(UNKNOWN, 'unknown_key');
   const names = decodeNames(own(input, 'names'), issues);
   const roleTitles = decodeRoleTitles(own(input, 'role_titles'), issues);
@@ -295,7 +257,7 @@ const decodeRecord = (input: unknown): Result.Result<SubjectConfig, ConfigError>
     roleTitles === undefined ||
     excerptChars === undefined
   ) {
-    return Result.fail(issues.toError());
+    return Result.fail(toConfigError(issues));
   }
   return Result.succeed({ names, roleTitles, excerptChars });
 };
@@ -477,11 +439,11 @@ const earliestMention = (haystack: Haystack, phrases: ReadonlyArray<Phrase>): Oc
 /** C19: a bare title counts only for a flagged source, with a known real date in range. */
 const isTitleAllowed = (title: RoleTitle, context: MatchContext): boolean => {
   const date = context.referenceDate;
-  if (!context.roleTitlesApply || date === null || !isCalendarDate(date)) return false;
+  if (!context.roleTitlesApply || date === null || !isRealDate(date)) return false;
   const { from, until } = title;
   // A hand-built title with a date that decoding would reject never matches.
-  if (from !== undefined && !isCalendarDate(from)) return false;
-  if (until !== undefined && !isCalendarDate(until)) return false;
+  if (from !== undefined && !isRealDate(from)) return false;
+  if (until !== undefined && !isRealDate(until)) return false;
   // All are real 'YYYY-MM-DD' dates here, so string order is calendar order.
   return (from === undefined || from <= date) && (until === undefined || date <= until);
 };

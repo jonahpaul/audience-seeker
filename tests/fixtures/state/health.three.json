@@ -1,0 +1,20 @@
+{
+  "sources": [
+    {
+      "since": "2026-03-01",
+      "source": "src-001",
+      "state": "ok"
+    },
+    {
+      "since": "2026-03-12",
+      "source": "src-002",
+      "state": "failing"
+    },
+    {
+      "since": "2026-03-14",
+      "source": "src-010",
+      "state": "format_changed"
+    }
+  ],
+  "version": 1
+}

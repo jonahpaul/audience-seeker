@@ -39,11 +39,12 @@ private/
 monitoring-plan-post-audit.md
 deep-research-report.md
 
-# Collected data and local run output never live in this repository
-state/
-digest/
-proposals/
-samples/
+# Collected data and local run output never live in this repository.
+# Anchored to the root so that test fixtures with these folder names are tracked.
+/state/
+/digest/
+/proposals/
+/samples/
 *.log
 
 # OS noise

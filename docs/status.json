@@ -115,13 +115,18 @@
       "id": "C01",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/unit/config.decode.test.ts", "tests/property/config.property.test.ts"]
+      "evidence": [
+        "tests/property/config.property.test.ts",
+        "tests/unit/canonical.test.ts",
+        "tests/unit/config.decode.test.ts",
+        "tests/unit/records.file.test.ts"
+      ]
     },
     {
       "id": "C02",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/unit/records.evidence.test.ts", "tests/unit/records.extra.test.ts"]
     },
     {
       "id": "C03",
@@ -162,8 +167,8 @@
     {
       "id": "C09",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/unit/records.merge.test.ts", "tests/unit/health.test.ts"]
     },
     {
       "id": "C10",
@@ -225,7 +230,11 @@
       "id": "C18",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/unit/subject.excerpt.test.ts", "tests/property/subject.property.test.ts"]
+      "evidence": [
+        "tests/property/subject.property.test.ts",
+        "tests/unit/records.evidence.test.ts",
+        "tests/unit/subject.excerpt.test.ts"
+      ]
     },
     {
       "id": "C19",
