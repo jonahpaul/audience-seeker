@@ -81,6 +81,8 @@ export declare const isFetchable: (
 ) => boolean;
 
 /** True when the source's cadence falls on the tick that contains this instant. */
+// Replaced by 0009: isDue(source, nowMillis, checkedMillis), and selectSources takes the
+// stored check times as a third argument.
 export declare const isDue: (source: Source, config: SourcesConfig, nowMillis: number) => boolean;
 
 /** The sources to fetch on this tick: fetchable and due, in configuration order. */
@@ -185,7 +187,7 @@ This exact content is committed as `config/sources.example.json`. Every value in
 - An empty fragment (a URL ending in `#`) is a fragment. The scheme is compared without regard to letter case.
 - Different defects in one value each report their own code: a URL with both a fragment and a credential-like parameter reports `invalid_value` and `url_has_credentials`. The exception is the scheme: when the URL is not `http`/`https`, nothing else about it is reported.
 - `isDue` looks at cadence only and ignores `status` and dates.
-- By the formula below, a 1440-minute source is due on the tick that starts at 00:00 UTC, whatever `time_zone` is.
+- ~~By the formula below, a 1440-minute source is due on the tick that starts at 00:00 UTC, whatever `time_zone` is.~~ Replaced by 0009: it is due once in each UTC day, on the first run of that day.
 - Known limits of C23. The URL rule is a guard against the common mistakes, not a proof: a credential in a path segment (`/token/…/feed`) or under an unusual parameter name is not detected. A credential made only of capital letters, digits and underscores has the shape of an environment-variable name and cannot be told apart from one. The scan of the private repository is the control for these cases.
 
 **Source ids are branded.** `Source.id` has the type `SourceId`, a string with a compile-time brand. One function in `src/` casts a string to it, after the shape check; only the decoders of the configuration and of the stored state files call it. The logger accepts only a `SourceId` as its `source` field (0002), so the type checker stops pipeline code from logging any other string. Tests that build a `Source` by hand use one cast helper in `tests/support/`.
@@ -193,10 +195,10 @@ This exact content is committed as `config/sources.example.json`. Every value in
 **Lifecycle (C17).**
 
 - `isFetchable` is true only when `status` is `active` and the calendar date of `nowMillis` in the configuration's `time_zone` is on or after `active_from` (when set) and on or before `active_until` (when set). Both ends are inclusive. A `candidate` or `retired` source is never fetchable, whatever its dates.
-- `isDue`: let `tick = floor(nowMillis / (tick_minutes × 60 000))` and `every = cadence_minutes / tick_minutes`. The source is due when `tick mod every` is 0. No stored "last checked" time is involved.
+- ~~`isDue`: let `tick = floor(nowMillis / (tick_minutes × 60 000))` and `every = cadence_minutes / tick_minutes`. The source is due when `tick mod every` is 0. No stored "last checked" time is involved.~~ Replaced by 0009: due when never checked, or when the instant is in a later slot of the cadence than the stored `checked`.
 - `selectSources` returns the sources that are both fetchable and due, in the order of the file.
 
-Known limitation, accepted: if the scheduler skips the one tick on which a long-cadence source is due, that source waits a full cadence.
+~~Known limitation, accepted: if the scheduler skips the one tick on which a long-cadence source is due, that source waits a full cadence.~~ Replaced by 0009, which removes the limitation.
 
 ## Acceptance criteria
 
@@ -211,5 +213,5 @@ Known limitation, accepted: if the scheduler skips the one tick on which a long-
    - `active_from` and `active_until` are inclusive, tested at the last millisecond before and the first millisecond of each boundary day.
    - The boundary follows `time_zone`: with a zone that is ahead of UTC and one that is behind, the same instant falls on different sides of the boundary.
    - Daylight saving: in a zone that changes its clocks, the boundary day is correct on both sides of a change. Use `Pacific/Auckland`; an IANA zone identifier is a technical constant, and this one has no connection to any configured source.
-7. Cadence table: with a 30-minute tick, a 30-minute source is due on every tick; a 60-minute source on every second tick; a 1440-minute source on exactly one tick in 48. Two instants inside the same tick give the same answer.
+7. ~~Cadence table: with a 30-minute tick, a 30-minute source is due on every tick; a 60-minute source on every second tick; a 1440-minute source on exactly one tick in 48. Two instants inside the same tick give the same answer.~~ Replaced by 0009, criteria 1 to 3.
 8. `selectSources` returns only fetchable and due sources, in file order, and returns nothing for a file whose sources are all `candidate` or `retired` (seeded property over generated configurations and instants).

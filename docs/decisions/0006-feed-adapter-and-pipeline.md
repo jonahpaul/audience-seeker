@@ -130,7 +130,7 @@ Steps:
 2. Read and decode the three state files. A missing file is empty state. A file that exists and does not decode ends the run with `storage`, with nothing written: bad state is never replaced by empty state (C08, C11).
 3. Take the time from the Clock. `today` is its date in the configured zone. Select sources with `selectSources` (C17): a source that is not selected is never fetched.
 4. For each selected source, one at a time: fetch with its stored markers, then:
-   - `NotModified`: outcome `ok`, markers unchanged.
+   - `NotModified`: outcome `ok`, validators unchanged. (0009: `checked` moves.)
    - `Fetched` and parsed: every item goes through `makeEvidence`; outcome `ok`; markers become the response's.
    - `Fetched` but `Malformed`: outcome `malformed`, markers unchanged, log `source_failed` with `malformed`.
    - A fetch failure: outcome `failed`, markers unchanged, log `source_failed` with its class.
@@ -140,7 +140,7 @@ Steps:
 7. Write each of the five files only when its new text differs from what was read. Order: the three state files, then the digest, then `README.md`. If a write fails, the run ends with `storage`; files already written stay, and because every file is a function of state the next run completes the rest.
 8. Log `run_finished` with the summary and the duration from the Clock. Only the logger writes to standard output (C16).
 
-`state/markers.json` is `{ "latest_digest": date or null, "sources": [{ "etag", "last_modified", "source" }], "version": 1 }`, canonical, sorted by source, decoded with the same strictness as the other state files.
+~~`state/markers.json` is `{ "latest_digest": date or null, "sources": [{ "etag", "last_modified", "source" }], "version": 1 }`~~ Replaced by 0009: version 2 adds `checked` to each entry, and version 1 is still read. The file is canonical, sorted by source, decoded with the same strictness as the other state files.
 
 **Digest.** `renderDigest` (0005) gives the day's digest, or null when nothing changed that day; with null, no digest file is written. The date of the newest digest is kept in `state/markers.json` as `latest_digest` and updated when a digest is written; the dashboard's `latestDigest` is that value.
 
@@ -160,7 +160,7 @@ Steps:
 - A relative `Location` is resolved against the address that answered. A redirect to an address with a user name or password is `network`.
 - A store that cannot read a configuration file is `storage`; a configuration file that is missing, not JSON or invalid is `config`.
 - `README.md` and the day's digest are read before any request, so a failed read there ends the run with nothing fetched.
-- An answer with neither `ETag` nor `Last-Modified` removes that source's markers.
+- ~~An answer with neither `ETag` nor `Last-Modified` removes that source's markers.~~ Replaced by 0009: the source keeps an entry with only `checked`.
 - ~~A `json-api` source is not requested at all until its adapter exists.~~ Replaced by 0008.
 - A 304 answer to a request that carried no conditional header is `network`: a source with no stored markers must not look healthy and empty.
 - The platform adds its own default request headers (`accept`, `accept-language`, `accept-encoding`, `sec-fetch-mode`). They identify nothing and are accepted.
@@ -172,14 +172,14 @@ Steps:
 1. `parseFeed`: an RSS 2.0 fixture and an Atom fixture each give hand-written expected items; a feed with no entries gives an empty success; a truncated document, a non-XML body, an HTML page and an XML document of another kind are each `Malformed`; entries without key or link are skipped; markup and character references in titles and content come out as plain text; a document with an external entity or a DTD does not read a file or make a request.
 2. `toPlainText` examples: nested tags, a script and a style element (their content is dropped), character references, and text with no markup.
 3. End-to-end fixture run with the test layers and a fixed Clock: two feeds, one of which mentions the invented subject. The five written files equal hand-written expected files in `tests/fixtures/run/`, byte for byte, and the log lines equal the expected lines (C13).
-4. Running again with the same inputs writes nothing (C13, C24).
+4. Running again with the same inputs writes nothing (C13, C24). Since 0009 a second run in the same slot also fetches nothing; byte-identical output of runs that fetch is 0009's criterion 11.
 5. One source fails (each failure class in turn) or is malformed while the other succeeds: the other's records are stored, the failed source's earlier records are still there, health shows the failure, and `source_failed` is logged once (C08, C09).
-6. A source that is retired, a candidate, outside its dates or not due is absent from the fetcher's recorded requests (C17).
+6. A source that is retired, a candidate, outside its dates or not due is absent from the fetcher's recorded requests (C17). "Not due" is read with 0009's slot rule: checked in the current slot of its cadence.
 7. A state file that does not decode, and each configuration file missing or invalid: the run fails with the right class, the fetcher records no request (for configuration) and the store records no write (C08, C11).
 8. A failing write in each position leaves every earlier file complete and never a partial file. With `StoreLive` in a temporary folder: a write replaces the file and leaves no `.tmp` file; a leftover `.tmp` file holding other text does not change what `read` returns, and the next write succeeds (C11).
 9. `StoreDryRun`: a full run writes nothing, and the summary equals the real run's (C14).
 10. `StoreLive` rejects an absolute path, a `..` path and a path through a symlink that leaves the root.
 11. Log safety (C16): the lines captured from the runs in 3 and 5 hold none of the fixture's addresses, titles, names or item text, and every line parses back to allow-listed fields. A property plants a unique token in every fetched field and in the configuration and finds it in no log line.
-12. Conditional requests: the second run sends the stored markers; a `NotModified` answer keeps records, markers and health unchanged.
+12. Conditional requests: the second run sends the stored markers; a `NotModified` answer keeps records, validators and health unchanged. (0009: `checked` moves, so the markers file is written.)
 13. The test fetcher fails an address that is not in its map, and a real outbound request (`fetch`, `node:http`, `node:https`) is refused in the test environment with the block's message.
 14. `fetcherLayer` with a test function: 200 with body and markers; 304; 404 and 500 by class; a rejected call is `network`; no answer within 20 seconds of the test clock is `timeout`; a body over the limit is `too_large` even with a small `Content-Length`; redirects as stated; the request carries the conditional headers and a `User-Agent`, and no `Cookie` or `Authorization`.

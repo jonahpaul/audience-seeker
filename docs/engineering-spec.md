@@ -1,6 +1,6 @@
 # Civic Events — Engineering and Verification Specification
 
-**Version:** 2.5 · **Date:** 2026-12-04 · **Status:** implementation handoff, revised after the product-plan audit
+**Version:** 2.6 · **Date:** 2026-12-05 · **Status:** implementation handoff, revised after the product-plan audit
 
 **Audience:** implementing coding agent, repository owner, and reviewers.
 
@@ -131,8 +131,8 @@ Store public announcement records with provenance, source references and explici
 
 - Each configured source has a `status` (`candidate`, `active`, `retired`), an optional `active_from` and `active_until`, an adapter type, and a cadence. Only `active` sources inside their dates are fetched.
 - A person moves a source from `candidate` to `active` by editing the private configuration. Discovery jobs and the AI-assisted command may add candidates; they never activate one.
-- The workflow runs on one fixed tick. Whether a source is due on a given tick is computed from the injected Clock and the source's cadence, not from a stored "last checked" time. This keeps runs from writing state when nothing changed.
-- Per-source markers (ETag, Last-Modified, last seen item ID, content hash) are stored under `state/sources/` and change only when the source itself changes.
+- The workflow runs on one fixed tick, but the hosted scheduler starts runs late and skips some. A source is therefore due in the first run of each of its cadence slots: the run compares the injected Clock with the source's stored `checked` time, the start of the tick in which it last gave a usable answer. A late or missing run is made up by the next one, and a failed source is tried again by the next run.
+- Per-source markers (ETag, Last-Modified and `checked`) are stored in `state/markers.json`. Validators change only when the source itself changes; `checked` changes at most once per tick.
 - A failed source is recorded in operational health and retried on its next due tick. It never clears previous state (C09, C11).
 
 ### 3.3 Dashboard, digest and alerts

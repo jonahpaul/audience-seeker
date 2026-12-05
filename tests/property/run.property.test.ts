@@ -36,7 +36,8 @@ interface RunFailureShape {
   readonly errorClass: 'config' | 'storage' | 'internal';
 }
 
-// 2026-03-14T20:00:00Z, the start of an even 30-minute tick: both sources below are due.
+// 2026-03-14T20:00:00Z. Both sources below are due: the state has no markers file, so neither
+// was ever checked (docs/decisions/0009).
 const AT = Date.UTC(2026, 2, 14, 20, 0, 0, 0);
 
 const canonicalText = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;

@@ -4,7 +4,8 @@
 // a json-api source that is not selected is never requested (C17).
 //
 // Clock as in run.test.ts: DAY_1 is 2026-03-14T20:00:00Z, which is 2026-03-15 06:00 in the
-// configured zone Etc/GMT-10 (UTC+10:00); DAY_2 is one day later. Both sources are due on both.
+// configured zone Etc/GMT-10 (UTC+10:00); DAY_2 is one day later. Both sources are due on both:
+// never checked on DAY_1, and checked in an earlier slot on DAY_2 (docs/decisions/0009).
 // Every name, place and host is invented; hosts are under .example.
 import { readFileSync } from 'node:fs';
 
@@ -238,7 +239,14 @@ describe('criterion 6: a feed source and a json-api source in one run', () => {
   for (const [name, body] of malformed) {
     it.effect(`${name}: earlier records stay and health shows a format change`, () => {
       const env = setup();
-      const officeMarkers = { etag: OFFICE_ETAG, last_modified: null, source: 'src-office' };
+      // Version 2 markers (docs/decisions/0009): checked at DAY_1's tick, and kept as it is
+      // after the malformed answer of DAY_2.
+      const officeMarkers = {
+        checked: '2026-03-14T20:00:00.000Z',
+        etag: OFFICE_ETAG,
+        last_modified: null,
+        source: 'src-office',
+      };
       return Effect.gen(function* () {
         yield* runAt(env, DAY_1);
         const evidenceBefore = env.store.files.get(EVIDENCE);

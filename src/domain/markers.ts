@@ -1,21 +1,23 @@
-// The markers file, `state/markers.json` (docs/decisions/0006, "The run"; the stored-state
-// parts of C11 and C13).
+// The markers file, `state/markers.json` (docs/decisions/0006, "The run", and 0009; the
+// stored-state parts of C11 and C13).
 //
 // Pure: no IO, no clock, no environment access.
 //
 // Per source, the validators of its last successful answer (ETag and Last-Modified), sent
-// back on the next request; and the date of the newest digest. The file is canonical and
-// sorted by source. The decoder follows records.ts and health.ts: unknown keys, a wrong
-// version, a missing field, a repeated source or a date that does not exist all fail, and
-// every issue is a fixed path and code, so nothing from the file reaches the error.
+// back on the next request, and `checked`, the start of the tick of the last run in which the
+// source gave a usable answer; and the date of the newest digest. The file is canonical and
+// sorted by source. The encoder writes version 2; the decoder also reads version 1, whose
+// entries have no `checked` and decode with `checked: null`. The decoder follows records.ts
+// and health.ts: unknown keys, a wrong version, a missing field, a repeated source or a date
+// or instant that does not exist all fail, and every issue is a fixed path and code, so
+// nothing from the file reaches the error.
 import { Result } from 'effect';
 
 import { encodeCanonical } from './canonical.js';
 import type { SourceId } from './config.js';
-import { isRealDate } from './dates.js';
+import { isRealDate, isUtcInstant } from './dates.js';
 import {
   ABSENT,
-  checkVersion,
   hasUnknownKey,
   isRecord,
   Issues,
@@ -31,6 +33,7 @@ export interface SourceMarkers {
   readonly source: SourceId;
   readonly etag: string | null;
   readonly lastModified: string | null;
+  readonly checked: string | null; // 'YYYY-MM-DDTHH:MM:SS.sssZ'
 }
 
 export interface Markers {
@@ -40,9 +43,13 @@ export interface Markers {
 
 export const EMPTY_MARKERS: Markers = { latestDigest: null, sources: [] };
 
-const FILE_VERSION = 1;
+/** The version the encoder writes. */
+const FILE_VERSION = 2;
+/** The version before 0009, still read: its entries have no `checked`. */
+const VERSION_WITHOUT_CHECKED = 1;
 const FILE_KEYS: ReadonlyArray<string> = ['latest_digest', 'sources', 'version'];
-const ENTRY_KEYS: ReadonlyArray<string> = ['etag', 'last_modified', 'source'];
+const ENTRY_KEYS: ReadonlyArray<string> = ['checked', 'etag', 'last_modified', 'source'];
+const ENTRY_KEYS_WITHOUT_CHECKED: ReadonlyArray<string> = ['etag', 'last_modified', 'source'];
 
 /** Ascending by UTF-16 code unit: the order of the `<` operator on strings. */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -58,11 +65,12 @@ const HEADER_UNSAFE: ReadonlyArray<string> = [String.fromCharCode(0), '\r', '\n'
 const isMarkerValue = (text: string): boolean =>
   text !== '' && !HEADER_UNSAFE.some((character) => text.includes(character));
 
-/** The canonical text of the markers file. */
+/** The canonical text of the markers file, always version 2. */
 export const encodeMarkersFile = (markers: Markers): string =>
   encodeCanonical({
     latest_digest: markers.latestDigest,
     sources: sortedBySource(markers.sources).map((entry) => ({
+      checked: entry.checked,
       etag: entry.etag,
       last_modified: entry.lastModified,
       source: entry.source,
@@ -93,9 +101,23 @@ const nullableString = (
   return { ok: false, value: null };
 };
 
+/**
+ * The file's `version`: 1 or 2, or null after recording one issue. Entries of a file whose
+ * version is missing or refused are checked against the current format, version 2.
+ */
+const decodeVersion = (value: unknown, issues: StateIssues): number | null => {
+  if (value === ABSENT) issues.add('version', 'missing');
+  else if (typeof value !== 'number') issues.add('version', 'wrong_type');
+  else if (value !== FILE_VERSION && value !== VERSION_WITHOUT_CHECKED) {
+    issues.add('version', 'invalid_value');
+  } else return value;
+  return null;
+};
+
 const decodeEntry = (
   raw: unknown,
   path: string,
+  hasChecked: boolean,
   seenSources: Set<string>,
   issues: StateIssues,
 ): SourceMarkers | undefined => {
@@ -106,7 +128,8 @@ const decodeEntry = (
   const at = (key: string): string => `${path}.${key}`;
   const local: StateIssues = new Issues();
 
-  if (hasUnknownKey(raw, ENTRY_KEYS)) local.add(at(UNKNOWN), 'unknown_key');
+  const known = hasChecked ? ENTRY_KEYS : ENTRY_KEYS_WITHOUT_CHECKED;
+  if (hasUnknownKey(raw, known)) local.add(at(UNKNOWN), 'unknown_key');
 
   const sourceText = requiredString(own(raw, 'source'), at('source'), local);
   let source: SourceId | null = null;
@@ -129,17 +152,28 @@ const decodeEntry = (
     isMarkerValue,
     local,
   );
+  const checked = hasChecked
+    ? nullableString(own(raw, 'checked'), at('checked'), isUtcInstant, local)
+    : { ok: true, value: null };
 
   for (const issue of local.sorted()) issues.add(issue.path, issue.code);
-  if (!local.isEmpty || source === null || !etag.ok || !lastModified.ok) return undefined;
-  return { source, etag: etag.value, lastModified: lastModified.value };
+  if (!local.isEmpty || source === null || !etag.ok || !lastModified.ok || !checked.ok) {
+    return undefined;
+  }
+  return {
+    source,
+    etag: etag.value,
+    lastModified: lastModified.value,
+    checked: checked.value,
+  };
 };
 
 const decodeFile = (input: unknown): Result.Result<Markers, StateError> => {
   if (!isRecord(input)) return Result.fail(notAnObject());
   const issues: StateIssues = new Issues();
   if (hasUnknownKey(input, FILE_KEYS)) issues.add(UNKNOWN, 'unknown_key');
-  checkVersion(own(input, 'version'), 'version', FILE_VERSION, issues);
+  const version = decodeVersion(own(input, 'version'), issues);
+  const hasChecked = version !== VERSION_WITHOUT_CHECKED;
 
   const latestDigest = nullableString(
     own(input, 'latest_digest'),
@@ -154,7 +188,8 @@ const decodeFile = (input: unknown): Result.Result<Markers, StateError> => {
     const seenSources = new Set<string>();
     // An indexed loop, so that a hole is visited and reported as wrong_type.
     for (let index = 0; index < list.length; index++) {
-      const entry = decodeEntry(list[index], `sources[${String(index)}]`, seenSources, issues);
+      const path = `sources[${String(index)}]`;
+      const entry = decodeEntry(list[index], path, hasChecked, seenSources, issues);
       if (entry !== undefined) sources.push(entry);
     }
   }
@@ -163,7 +198,7 @@ const decodeFile = (input: unknown): Result.Result<Markers, StateError> => {
   return Result.succeed({ latestDigest: latestDigest.value, sources: sortedBySource(sources) });
 };
 
-/** Decodes the parsed JSON of the markers file. Never throws. */
+/** Decodes the parsed JSON of the markers file, version 1 or 2. Never throws. */
 export const decodeMarkersFile = (input: unknown): Result.Result<Markers, StateError> => {
   try {
     return decodeFile(input);

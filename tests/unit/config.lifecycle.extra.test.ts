@@ -7,14 +7,18 @@ import {
   isFetchable,
   selectSources,
   type Source,
+  type SourceId,
   type SourcesConfig,
 } from '../../src/domain/config.js';
 import { asSourceId } from '../support/config-checks.js';
 
 const UTC = 'Etc/UTC';
 const UNUSABLE_ZONE = 'Nowhere/Invented_Zone';
-// 2026-03-15T12:00Z: inside 2026-03-10..2026-03-20, and on the tick of every cadence below.
+// 2026-03-15T12:00Z: inside 2026-03-10..2026-03-20.
 const INSIDE = Date.UTC(2026, 2, 15, 12, 0, 0, 0);
+// No source below was ever checked, so each is due on any tick (docs/decisions/0009); only
+// whether it is fetchable decides.
+const NEVER_CHECKED: ReadonlyMap<SourceId, number> = new Map();
 
 const source = (overrides: Partial<Source> = {}): Source => ({
   id: asSourceId('src-lx1'),
@@ -60,7 +64,7 @@ describe('the local date cannot be computed: not fetchable, with or without date
 
     it(`${name}: selectSources returns nothing`, () => {
       const config = configWith(timeZone, [WITHOUT_DATES, WITH_DATES]);
-      expect(selectSources(config, at)).toEqual([]);
+      expect(selectSources(config, at, NEVER_CHECKED)).toEqual([]);
     });
   }
 
@@ -68,7 +72,7 @@ describe('the local date cannot be computed: not fetchable, with or without date
     const config = configWith(UTC, [WITHOUT_DATES, WITH_DATES]);
     expect(isFetchable(WITHOUT_DATES, config, INSIDE)).toBe(true);
     expect(isFetchable(WITH_DATES, config, INSIDE)).toBe(true);
-    expect(selectSources(config, INSIDE)).toEqual([WITHOUT_DATES, WITH_DATES]);
+    expect(selectSources(config, INSIDE, NEVER_CHECKED)).toEqual([WITHOUT_DATES, WITH_DATES]);
   });
 });
 
@@ -90,7 +94,7 @@ describe('a hand-built source whose date is not a real YYYY-MM-DD date is not fe
       const s = source(dates);
       const config = configWith(UTC, [s]);
       expect(isFetchable(s, config, AFTER)).toBe(false);
-      expect(selectSources(config, AFTER)).toEqual([]);
+      expect(selectSources(config, AFTER, NEVER_CHECKED)).toEqual([]);
     });
   }
 

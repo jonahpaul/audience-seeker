@@ -21,6 +21,27 @@ export const isRealDate = (value: string): boolean => {
   return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
 };
 
+const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/**
+ * True for a UTC instant written exactly 'YYYY-MM-DDTHH:MM:SS.sssZ' that exists: the text is
+ * what `toISOString` gives for the instant it names (docs/decisions/0009).
+ */
+export const isUtcInstant = (value: string): boolean => {
+  if (!INSTANT_PATTERN.test(value)) return false;
+  const millis = Date.parse(value);
+  return Number.isFinite(millis) && new Date(millis).toISOString() === value;
+};
+
+/** The instant written as 'YYYY-MM-DDTHH:MM:SS.sssZ', or null when it cannot be written so. */
+export const utcInstantText = (millis: number): string | null => {
+  if (!Number.isFinite(millis)) return null;
+  const date = new Date(millis);
+  if (Number.isNaN(date.getTime())) return null;
+  const text = date.toISOString();
+  return isUtcInstant(text) ? text : null;
+};
+
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
 const formatterFor = (timeZone: string): Intl.DateTimeFormat => {

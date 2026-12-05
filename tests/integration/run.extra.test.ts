@@ -2,8 +2,9 @@
 // "Details settled with the tests". Markers of a source that is retired but still configured are
 // kept; a defect inside one source is that source's `internal` failure and carries nothing
 // further; a defect anywhere else is a RunFailure `internal`; an answer without validators
-// leaves the source without markers; the outputs are read before any request; the machine's
-// time zone does not reach any file. Every name, place and host is invented.
+// leaves the source an entry with only `checked` (docs/decisions/0009); the outputs are read
+// before any request; the machine's time zone does not reach any file. Every name, place and
+// host is invented.
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from '@effect/vitest';
@@ -32,6 +33,11 @@ const canonicalText = (value: unknown): string => `${JSON.stringify(value, null,
 
 // 2026-03-14T20:00:00Z: both fixture sources are due; `today` is 2026-03-15 in Etc/GMT-10.
 const DAY_1 = Date.UTC(2026, 2, 14, 20, 0, 0, 0);
+// One hour later, the same local day. The expected state after DAY_1 has both sources checked
+// at 20:00Z, so at 21:00Z both are in a later slot of their cadence and due (0009).
+const HOUR_LATER = DAY_1 + 3_600_000;
+const HOUR_LATER_TICK = '2026-03-14T21:00:00.000Z';
+const DAY_1_TICK = '2026-03-14T20:00:00.000Z';
 
 const NEWS_URL = 'https://ledger.harborvale.example/feed.xml';
 const BULLETIN_URL = 'https://bulletin.saltmarsh.example/atom.xml';
@@ -113,15 +119,29 @@ describe('markers of a source that is configured but retired are kept', () => {
     const fetcher = testFetcher(standardAnswers());
     const sink = collectingSink();
     return Effect.gen(function* () {
-      yield* TestClock.setTime(DAY_1);
+      yield* TestClock.setTime(HOUR_LATER);
       const summary = yield* Effect.provide(
         run,
         Layer.mergeAll(fetcher.layer, store.layer, sink.layer),
       );
       expect(summary.sources).toBe(1);
       expect(fetcher.requests.map((request) => request.url)).toEqual([NEWS_URL]);
-      expect(store.files.get(MARKERS)).toBe(fixture('expected/markers.json.txt'));
-      expect(store.writes.map((write) => write.path)).not.toContain(MARKERS);
+      // The retired source's entry is kept as it was; the fetched one's check time moves.
+      expect(store.files.get(MARKERS)).toBe(
+        canonicalText({
+          latest_digest: '2026-03-15',
+          sources: [
+            {
+              checked: DAY_1_TICK,
+              etag: null,
+              last_modified: BULLETIN_MODIFIED,
+              source: 'src-bulletin',
+            },
+            { checked: HOUR_LATER_TICK, etag: NEWS_ETAG, last_modified: null, source: 'src-news' },
+          ],
+          version: 2,
+        }),
+      );
       expect(store.files.get(HEALTH)).toBe(
         canonicalText({
           sources: [{ since: '2026-03-15', source: 'src-news', state: 'ok' }],
@@ -132,16 +152,31 @@ describe('markers of a source that is configured but retired are kept', () => {
   });
 });
 
-describe('a defect inside one source is that source failing with internal', () => {
-  const dyingFetcher = (how: 'die' | 'throw') =>
-    Layer.succeed(Fetcher, {
-      fetch: (request) => {
-        if (request.url !== NEWS_URL) return Effect.succeed(fetched(BULLETIN_BODY, null, null));
-        if (how === 'throw') throw new Error(`fetcher broke on ${PLANTED}`);
-        return Effect.die(new Error(`fetcher broke on ${PLANTED}`));
-      },
-    });
+/**
+ * A fetcher that dies (or throws) for the news source and answers the bulletin without
+ * validators. Each requested URL is pushed to `requests` when one is given.
+ */
+const dyingFetcher = (how: 'die' | 'throw', requests?: Array<string>) =>
+  Layer.succeed(Fetcher, {
+    fetch: (request) => {
+      requests?.push(request.url);
+      if (request.url !== NEWS_URL) return Effect.succeed(fetched(BULLETIN_BODY, null, null));
+      if (how === 'throw') throw new Error(`fetcher broke on ${PLANTED}`);
+      return Effect.die(new Error(`fetcher broke on ${PLANTED}`));
+    },
+  });
 
+/** The entry of one source in a markers file text, as its canonical JSON text. */
+const markersEntryText = (text: string | undefined, source: string): string => {
+  const parsed: unknown = JSON.parse(text ?? 'null');
+  if (!isRecord(parsed) || !Array.isArray(parsed['sources'])) throw new Error('bad markers');
+  const list: ReadonlyArray<unknown> = parsed['sources'];
+  const found = list.find((e) => isRecord(e) && e['source'] === source);
+  expect(found, `markers entry of ${source}`).toBeDefined();
+  return JSON.stringify(found);
+};
+
+describe('a defect inside one source is that source failing with internal', () => {
   for (const how of ['die', 'throw'] as const) {
     it.effect(`a fetcher that ${how}s: the run goes on and nothing of the defect is kept`, () => {
       const store = memoryStore(configFiles());
@@ -191,6 +226,59 @@ describe('a defect inside one source is that source failing with internal', () =
       expectSafe(sink.lines);
     });
   });
+
+  it.effect('a source whose processing dies keeps its stored entry and is tried again', () => {
+    // docs/decisions/0009: `checked` moves only after `ok`. The stored state after DAY_1 has
+    // src-news checked at 20:00Z with its ETag; on DAY_2 its processing dies.
+    const DAY_2 = DAY_1 + 86_400_000;
+    const requests: Array<string> = [];
+    const store = memoryStore(afterDay1());
+    const sink = collectingSink();
+    const layer = Layer.mergeAll(dyingFetcher('die', requests), store.layer, sink.layer);
+    const newsBefore = markersEntryText(store.files.get(MARKERS), 'src-news');
+    expect(newsBefore).toBe(
+      JSON.stringify({
+        checked: DAY_1_TICK,
+        etag: NEWS_ETAG,
+        last_modified: null,
+        source: 'src-news',
+      }),
+    );
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(DAY_2);
+      const summary = yield* Effect.provide(run, layer);
+      expect(summary.failed).toBe(1);
+      expect(requests).toEqual([NEWS_URL, BULLETIN_URL]);
+      expect(failuresOf(sink.lines)).toEqual(['src-news feed internal']);
+      // The failed source's entry is byte-identical; the other one's check time moved.
+      expect(markersEntryText(store.files.get(MARKERS), 'src-news')).toBe(newsBefore);
+      expect(markersEntryText(store.files.get(MARKERS), 'src-bulletin')).toBe(
+        JSON.stringify({
+          checked: '2026-03-15T20:00:00.000Z',
+          etag: null,
+          last_modified: null,
+          source: 'src-bulletin',
+        }),
+      );
+      expect(store.files.get(HEALTH)).toBe(
+        canonicalText({
+          sources: [
+            { since: '2026-03-15', source: 'src-bulletin', state: 'ok' },
+            { since: '2026-03-16', source: 'src-news', state: 'failing' },
+          ],
+          version: 1,
+        }),
+      );
+
+      // Ten minutes later, the same 30-minute slot: only the failed source is requested.
+      yield* TestClock.setTime(DAY_2 + 10 * 60_000);
+      const second = yield* Effect.provide(run, layer);
+      expect(second.sources).toBe(1);
+      expect(requests.slice(2)).toEqual([NEWS_URL]);
+      expect(markersEntryText(store.files.get(MARKERS), 'src-news')).toBe(newsBefore);
+      expectSafe(sink.lines);
+    });
+  });
 });
 
 describe('a defect outside the sources is a RunFailure internal', () => {
@@ -227,22 +315,60 @@ describe('a defect outside the sources is a RunFailure internal', () => {
 });
 
 describe('markers follow the answer', () => {
-  it.effect('an answer without validators removes the stored markers of that source', () => {
+  it.effect('an answer without validators leaves that source an entry with only checked', () => {
     const answers = standardAnswers();
     answers.set(NEWS_URL, fetched(NEWS_BODY, null, null));
     const store = memoryStore(afterDay1());
     const fetcher = testFetcher(answers);
     const sink = collectingSink();
     return Effect.gen(function* () {
-      yield* TestClock.setTime(DAY_1);
+      yield* TestClock.setTime(HOUR_LATER);
       yield* Effect.provide(run, Layer.mergeAll(fetcher.layer, store.layer, sink.layer));
       expect(fetcher.requests[0]).toEqual({ url: NEWS_URL, etag: NEWS_ETAG, lastModified: null });
       expect(store.files.get(MARKERS)).toBe(
         canonicalText({
           latest_digest: '2026-03-15',
-          sources: [{ etag: null, last_modified: BULLETIN_MODIFIED, source: 'src-bulletin' }],
-          version: 1,
+          sources: [
+            {
+              checked: HOUR_LATER_TICK,
+              etag: null,
+              last_modified: BULLETIN_MODIFIED,
+              source: 'src-bulletin',
+            },
+            { checked: HOUR_LATER_TICK, etag: null, last_modified: null, source: 'src-news' },
+          ],
+          version: 2,
         }),
+      );
+    });
+  });
+});
+
+describe('refetching the same full bodies in a later slot', () => {
+  it.effect('rewrites only the markers; every other file is left byte-identical', () => {
+    // An hour after DAY_1, the same local day: both sources are due again (0009) and answer
+    // with the same bodies and validators as on DAY_1. Only `checked` changes, so only
+    // state/markers.json may be written.
+    const store = memoryStore(afterDay1());
+    const fetcher = testFetcher(standardAnswers());
+    const sink = collectingSink();
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(HOUR_LATER);
+      const summary = yield* Effect.provide(
+        run,
+        Layer.mergeAll(fetcher.layer, store.layer, sink.layer),
+      );
+      expect(summary).toEqual({ sources: 2, failed: 0, items: 3, matched: 1, stored: 0 });
+      expect(fetcher.requests).toEqual([
+        { url: NEWS_URL, etag: NEWS_ETAG, lastModified: null },
+        { url: BULLETIN_URL, etag: null, lastModified: BULLETIN_MODIFIED },
+      ]);
+      expect(store.writes.map((write) => write.path)).toEqual([MARKERS]);
+      for (const [path, text] of EXPECTED) {
+        if (path !== MARKERS) expect(store.files.get(path), path).toBe(text);
+      }
+      expect(store.files.get(MARKERS)).toBe(
+        fixture('expected/markers.json.txt').replaceAll(DAY_1_TICK, HOUR_LATER_TICK),
       );
     });
   });

@@ -1,0 +1,24 @@
+{
+  "latest_digest": "2026-03-15",
+  "sources": [
+    {
+      "checked": "2026-03-14T20:00:00.000Z",
+      "etag": null,
+      "last_modified": null,
+      "source": "src-alder"
+    },
+    {
+      "checked": null,
+      "etag": "\"birch-12\"",
+      "last_modified": "Sat, 14 Mar 2026 12:00:00 GMT",
+      "source": "src-birch"
+    },
+    {
+      "checked": "2026-03-13T00:00:00.000Z",
+      "etag": "W/\"cedar-3\"",
+      "last_modified": null,
+      "source": "src-cedar"
+    }
+  ],
+  "version": 2
+}

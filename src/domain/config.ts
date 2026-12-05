@@ -1,4 +1,5 @@
-// Source configuration and source lifecycle (docs/decisions/0001; contracts C01, C17, C23).
+// Source configuration and source lifecycle (docs/decisions/0001, with when a source is due
+// from 0009; contracts C01, C17, C23).
 //
 // Pure: no IO, no clock, no environment access. The current time is always passed in.
 //
@@ -584,15 +585,35 @@ export const isFetchable = (source: Source, config: SourcesConfig, nowMillis: nu
   return true;
 };
 
-/** True when the source's cadence falls on the tick that contains this instant. */
-export const isDue = (source: Source, config: SourcesConfig, nowMillis: number): boolean => {
-  const tick = Math.floor(nowMillis / (config.tickMinutes * 60_000));
-  const every = source.cadenceMinutes / config.tickMinutes;
-  return tick % every === 0;
+const MINUTE_MILLIS = 60_000;
+
+/** The start, in epoch milliseconds, of the tick that contains this instant. */
+export const tickStart = (config: SourcesConfig, nowMillis: number): number => {
+  const length = config.tickMinutes * MINUTE_MILLIS;
+  return Math.floor(nowMillis / length) * length;
 };
 
-/** The sources to fetch on this tick: fetchable and due, in configuration order. */
-export const selectSources = (config: SourcesConfig, nowMillis: number): ReadonlyArray<Source> =>
+/**
+ * True when the instant is in a later slot of the source's cadence than `checkedMillis`
+ * (docs/decisions/0009). Slots are as long as the cadence and counted from the Unix epoch.
+ * Never checked is due; a check later than now is not trusted, so it is due too. A cadence
+ * that is not a positive finite number is never due. Status and dates play no part.
+ */
+export const isDue = (source: Source, nowMillis: number, checkedMillis: number | null): boolean => {
+  const length = source.cadenceMinutes * MINUTE_MILLIS;
+  if (!Number.isFinite(length) || length <= 0) return false;
+  if (checkedMillis === null || checkedMillis > nowMillis) return true;
+  return Math.floor(nowMillis / length) > Math.floor(checkedMillis / length);
+};
+
+/** The sources to fetch in this run: fetchable and due, in configuration order. */
+export const selectSources = (
+  config: SourcesConfig,
+  nowMillis: number,
+  checked: ReadonlyMap<SourceId, number>,
+): ReadonlyArray<Source> =>
   config.sources.filter(
-    (source) => isFetchable(source, config, nowMillis) && isDue(source, config, nowMillis),
+    (source) =>
+      isFetchable(source, config, nowMillis) &&
+      isDue(source, nowMillis, checked.get(source.id) ?? null),
   );

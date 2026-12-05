@@ -1,9 +1,9 @@
-// One collection run (docs/decisions/0006, "The run"; contracts C08, C09, C11, C13, C14, C16,
-// C17).
+// One collection run (docs/decisions/0006, "The run", with catch-up from 0009; contracts C08,
+// C09, C11, C13, C14, C16, C17).
 //
-// Reads the configuration and the stored state, fetches the sources that are due one at a
-// time, keeps the items that mention the subject, and writes the new state, the day's digest
-// and the dashboard. Every rule lives in the domain and notify modules; this file only puts
+// Reads the configuration and the stored state, fetches the sources that are due by their
+// stored check times one at a time, keeps the items that mention the subject, and writes the
+// new state, the day's digest and the dashboard. Every rule lives in the domain and notify modules; this file only puts
 // them in order.
 //
 // What it guards against:
@@ -11,6 +11,8 @@
 //   decoded before any request, and a file that exists but does not decode ends the run.
 // - One source never stops the others: a fetch failure, a malformed answer or a defect in its
 //   processing is that source's outcome, and the run goes on.
+// - A source's check time moves only after a usable answer (`ok`), so a source that failed is
+//   tried again by the next run, even in the same slot.
 // - A file is written only when its text changes, state first, then the digest, then the
 //   dashboard; a failed write ends the run and leaves earlier files as written.
 // - Only the logger prints, and only counts, source ids, adapter types and error classes. A
@@ -25,8 +27,9 @@ import {
   type Source,
   type SourceId,
   type SourcesConfig,
+  tickStart,
 } from '../domain/config.js';
-import { localDate } from '../domain/dates.js';
+import { localDate, utcInstantText } from '../domain/dates.js';
 import {
   decodeHealthFile,
   encodeHealthFile,
@@ -57,7 +60,7 @@ import { type ErrorClass, log, LogSink } from '../services/logger.js';
 import { Store } from '../services/store.js';
 
 export interface RunSummary {
-  readonly sources: number; // selected for this tick
+  readonly sources: number; // selected: fetchable and due
   readonly failed: number;
   readonly items: number; // parsed
   readonly matched: number; // mentioned the subject
@@ -154,7 +157,7 @@ interface SourceResult {
   readonly errorClass: ErrorClass | null; // set when the outcome is not 'ok'
   readonly items: number;
   readonly records: ReadonlyArray<Evidence>;
-  readonly markers: NewMarkers | null; // null: the stored markers stay as they are
+  readonly markers: NewMarkers | null; // set exactly when the outcome is 'ok'; null: kept as is
 }
 
 const failedWith = (errorClass: ErrorClass): SourceResult => ({
@@ -212,7 +215,12 @@ const processAnswer = (
     if (Result.isFailure(answer)) return failedWith(fetchClassOf(answer.failure));
     const response = answer.success;
     if (response._tag === 'NotModified') {
-      return { outcome: 'ok', errorClass: null, items: 0, records: [], markers: null };
+      // The stored validators stay; the check time still moves.
+      const markers = {
+        etag: context.stored?.etag ?? null,
+        lastModified: context.stored?.lastModified ?? null,
+      };
+      return { outcome: 'ok', errorClass: null, items: 0, records: [], markers };
     }
     const parsed = parse(response.body);
     // A malformed answer keeps the stored markers, even when it carries new ones.
@@ -252,11 +260,20 @@ const processSource = (source: Source, context: SourceContext): Effect.Effect<So
 // The run
 // ---------------------------------------------------------------------------------------
 
-/** The markers of configured sources only, with this run's answers applied. */
+/** True when the entry holds something: a check time or a validator. */
+const hasContent = (entry: SourceMarkers): boolean =>
+  entry.checked !== null || entry.etag !== null || entry.lastModified !== null;
+
+/**
+ * The markers of configured sources only, with this run's `ok` answers applied: each gets
+ * its new validators and `checked`, the start of this run's tick. Every other entry of a
+ * configured source is kept as it was (docs/decisions/0009).
+ */
 const nextMarkers = (
   stored: Markers,
   config: SourcesConfig,
   updates: ReadonlyArray<readonly [SourceId, NewMarkers]>,
+  checked: string,
   latestDigest: string | null,
 ): Markers => {
   const configured = new Set<string>(config.sources.map((source) => source.id));
@@ -264,13 +281,9 @@ const nextMarkers = (
   for (const entry of stored.sources) {
     if (configured.has(entry.source)) bySource.set(entry.source, entry);
   }
-  for (const [source, markers] of updates) {
-    // An answer without validators leaves nothing to send next time.
-    if (markers.etag === null && markers.lastModified === null) bySource.delete(source);
-    else bySource.set(source, { source, ...markers });
-  }
+  for (const [source, markers] of updates) bySource.set(source, { source, ...markers, checked });
   // encodeMarkersFile sorts by source, so the Map's order never reaches the file.
-  return { latestDigest, sources: [...bySource.values()] };
+  return { latestDigest, sources: [...bySource.values()].filter(hasContent) };
 };
 
 const safeDuration = (millis: number): number =>
@@ -300,13 +313,21 @@ const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> 
     // 3. The date, and the outputs it names.
     const today = localDate(startedAt, config.timeZone);
     if (today === null) return yield* Effect.fail(runFailure('internal'));
+    // The check time this run gives a source with a usable answer: the start of its tick.
+    const checked = utcInstantText(tickStart(config, startedAt));
+    if (checked === null) return yield* Effect.fail(runFailure('internal'));
     const readmeText = yield* readText(store, README_PATH);
     const digestText = yield* readText(store, digestPath(today));
-    const selected = selectSources(config, startedAt);
 
-    // 4. Each selected source, one at a time.
+    // 4. The sources that are due by their stored check times, each one at a time.
     const storedMarkers = new Map<string, SourceMarkers>();
-    for (const entry of markersFile.value.sources) storedMarkers.set(entry.source, entry);
+    const checkedMillis = new Map<SourceId, number>();
+    for (const entry of markersFile.value.sources) {
+      storedMarkers.set(entry.source, entry);
+      // The decoder admits only instants that exist, so the parse gives a finite number.
+      if (entry.checked !== null) checkedMillis.set(entry.source, Date.parse(entry.checked));
+    }
+    const selected = selectSources(config, startedAt, checkedMillis);
     const incoming: Array<Evidence> = [];
     const outcomes: Array<{ readonly source: SourceId; readonly outcome: RunOutcome }> = [];
     const markerUpdates: Array<readonly [SourceId, NewMarkers]> = [];
@@ -351,7 +372,7 @@ const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> 
     // 6. The digest and the dashboard.
     const digest = renderDigest({ today, evidence: merged.evidence, health });
     const latestDigest = digest === null ? markersFile.value.latestDigest : today;
-    const markers = nextMarkers(markersFile.value, config, markerUpdates, latestDigest);
+    const markers = nextMarkers(markersFile.value, config, markerUpdates, checked, latestDigest);
     const dashboard = renderDashboard({
       today,
       evidence: merged.evidence,

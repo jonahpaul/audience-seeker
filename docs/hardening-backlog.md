@@ -26,6 +26,8 @@ Findings from reviews that do not affect the first working collector and are def
 
 - **`Source.json` is optional in the type** (`src/domain/config.ts`, `src/pipeline/run.ts`; 0008). The decoder always supplies it for a `json-api` source, so the run's branch for a missing mapping cannot be reached or tested. Making the mapping part of the `json-api` variant of `Source` removes the branch.
 
+- **A source that keeps failing is requested on every run** (`src/pipeline/run.ts`; review of 0009). `checked` moves only after a usable answer, so a daily source that returns an error is tried 48 times a day, and a paged source (0010) up to its page limit each time. A host may answer that with a block. Direction: record the tick of the last attempt and wait longer after repeated failures.
+
 ## Workflows
 
 - **Dependency code and the deploy key share a machine** (`.github/workflows/collect.yml`; 0007). The key is absent while dependency code runs, but that code has administrator rights on a hosted runner and could tamper with the scripts the later keyed step runs, or leave a process behind. Full separation needs a second job on a fresh machine, or a container for the collection step.

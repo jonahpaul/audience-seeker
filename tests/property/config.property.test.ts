@@ -1,4 +1,6 @@
-// Criteria 5 and 8 of docs/decisions/0001 as seeded properties (C01, C17, C23).
+// Criteria 5 and 8 of docs/decisions/0001 and criterion 2 of docs/decisions/0009 as seeded
+// properties (C01, C17, C23). Since 0009 a source is due by its stored check time, so the
+// generated scenarios carry one per source (or none), and some for sources not configured.
 // Seed and run count come from PBT_SEED and PBT_RUNS through pbtParams().
 import { describe, expect, it } from '@effect/vitest';
 import { Result } from 'effect';
@@ -11,6 +13,7 @@ import {
   selectSources,
   type Source,
   type SourceAuthority,
+  type SourceId,
   type SourceStatus,
   type SourcesConfig,
 } from '../../src/domain/config.js';
@@ -220,9 +223,13 @@ const oracleFetchable = (s: Source, config: SourcesConfig, nowMillis: number): b
   return true;
 };
 
-const oracleDue = (s: Source, config: SourcesConfig, nowMillis: number): boolean => {
-  const tick = Math.floor(nowMillis / (config.tickMinutes * 60_000));
-  return tick % (s.cadenceMinutes / config.tickMinutes) === 0;
+/** docs/decisions/0009: due when never checked, checked later than now, or in a later slot. */
+const oracleDue = (s: Source, nowMillis: number, checkedMillis: number | null): boolean => {
+  const len = s.cadenceMinutes * 60_000;
+  if (!Number.isFinite(len) || len <= 0) return false;
+  if (checkedMillis === null) return true;
+  if (checkedMillis > nowMillis) return true;
+  return Math.floor(nowMillis / len) > Math.floor(checkedMillis / len);
 };
 
 const STATUSES: ReadonlyArray<SourceStatus> = ['candidate', 'active', 'retired'];
@@ -236,6 +243,44 @@ const AUTHORITIES: ReadonlyArray<SourceAuthority> = [
   'permit',
 ];
 
+/**
+ * When a source was last checked, relative to the run's instant (docs/decisions/0009):
+ * never; a number of slots of its own cadence before now's slot (negative is a later slot)
+ * at a position inside that slot; or a raw distance before now (negative is later than now).
+ */
+type CheckedSpec =
+  | { readonly kind: 'never' }
+  | { readonly kind: 'slots'; readonly slotsBack: number; readonly position: number }
+  | { readonly kind: 'raw'; readonly before: number };
+
+const checkedSpec: fc.Arbitrary<CheckedSpec> = fc.oneof(
+  fc.constant<CheckedSpec>({ kind: 'never' }),
+  fc.record({
+    kind: fc.constant('slots' as const),
+    slotsBack: fc.integer({ min: -2, max: 5 }),
+    position: fc.oneof(fc.constantFrom(0, 1, -1), fc.nat()),
+  }),
+  fc.record({
+    kind: fc.constant('raw' as const),
+    before: fc.oneof(fc.constantFrom(-1, 0, 1), fc.integer({ min: -DAY_MS, max: 30 * DAY_MS })),
+  }),
+);
+
+/** The checked instant a spec stands for, for a source of this cadence at this instant. */
+const checkedFor = (
+  spec: CheckedSpec,
+  cadenceMinutes: number,
+  nowMillis: number,
+): number | null => {
+  if (spec.kind === 'never') return null;
+  if (spec.kind === 'raw') return nowMillis - spec.before;
+  const len = cadenceMinutes * 60_000;
+  const slotStart = (Math.floor(nowMillis / len) - spec.slotsBack) * len;
+  // -1 means the last millisecond of the slot; other positions wrap into the slot.
+  const offset = spec.position === -1 ? len - 1 : spec.position % len;
+  return slotStart + offset;
+};
+
 interface SourceSpec {
   readonly status: SourceStatus;
   readonly multiplier: number;
@@ -243,6 +288,7 @@ interface SourceSpec {
   readonly untilOffset: number | undefined;
   readonly authority: SourceAuthority;
   readonly feed: boolean;
+  readonly checked: CheckedSpec;
 }
 
 const sourceSpec = (statuses: ReadonlyArray<SourceStatus>): fc.Arbitrary<SourceSpec> =>
@@ -257,6 +303,7 @@ const sourceSpec = (statuses: ReadonlyArray<SourceStatus>): fc.Arbitrary<SourceS
     untilOffset: fc.option(fc.integer({ min: -3, max: 3 }), { nil: undefined }),
     authority: fc.constantFrom(...AUTHORITIES),
     feed: fc.boolean(),
+    checked: checkedSpec,
   });
 
 const START = Date.UTC(2025, 0, 1);
@@ -275,7 +322,13 @@ const instant: fc.Arbitrary<number> = fc.oneof(
 interface Scenario {
   readonly config: SourcesConfig;
   readonly nowMillis: number;
+  /** Stored check times: of configured sources that have one, and of some not configured. */
+  readonly checked: ReadonlyMap<SourceId, number>;
 }
+
+/** The stored check time of a source in a scenario, or null when it has none. */
+const checkedOf = (scenario: Scenario, s: Source): number | null =>
+  scenario.checked.get(s.id) ?? null;
 
 // Every json-api source carries a json object (docs/decisions/0008): the file form and the
 // decoded form of the same mapping. The optional text key is left out on purpose.
@@ -323,6 +376,12 @@ const toSource = (
   };
 };
 
+/** Ids that are never configured: a stored entry for one must change nothing. */
+const strayEntry = fc.tuple(
+  fc.constantFrom('src-gone', 'src-old-1', 'src-moved'),
+  fc.integer({ min: -30 * DAY_MS, max: 30 * DAY_MS }),
+);
+
 const scenario = (statuses: ReadonlyArray<SourceStatus>): fc.Arbitrary<Scenario> =>
   fc
     .record({
@@ -333,24 +392,31 @@ const scenario = (statuses: ReadonlyArray<SourceStatus>): fc.Arbitrary<Scenario>
       timeZone: fc.constantFrom(...ZONES),
       nowMillis: instant,
       specs: fc.array(sourceSpec(statuses), { maxLength: 8 }),
+      strays: fc.array(strayEntry, { maxLength: 2 }),
     })
-    .map(({ tickMinutes, timeZone, nowMillis, specs }) => ({
-      nowMillis,
-      config: {
-        tickMinutes,
-        timeZone,
-        sources: specs.map((spec, index) => toSource(spec, index, tickMinutes, nowMillis)),
-      },
-    }));
+    .map(({ tickMinutes, timeZone, nowMillis, specs, strays }) => {
+      const sources = specs.map((spec, index) => toSource(spec, index, tickMinutes, nowMillis));
+      const checked = new Map<SourceId, number>();
+      for (const [id, offset] of strays) checked.set(asSourceId(id), nowMillis - offset);
+      specs.forEach((spec, index) => {
+        const s = sources[index];
+        if (s === undefined) return;
+        const at = checkedFor(spec.checked, s.cadenceMinutes, nowMillis);
+        if (at !== null) checked.set(s.id, at);
+      });
+      return { nowMillis, checked, config: { tickMinutes, timeZone, sources } };
+    });
 
-describe('selectSources over generated configurations (criterion 8)', () => {
+describe('selectSources over generated configurations (0001 criterion 8, 0009 criterion 2)', () => {
   it('returns exactly the fetchable and due sources, in file order', () => {
     fc.assert(
-      fc.property(scenario(STATUSES), ({ config, nowMillis }) => {
+      fc.property(scenario(STATUSES), (sc) => {
+        const { config, nowMillis } = sc;
         const expected = config.sources.filter(
-          (s: Source) => oracleFetchable(s, config, nowMillis) && oracleDue(s, config, nowMillis),
+          (s: Source) =>
+            oracleFetchable(s, config, nowMillis) && oracleDue(s, nowMillis, checkedOf(sc, s)),
         );
-        expect(selectSources(config, nowMillis)).toEqual(expected);
+        expect(selectSources(config, nowMillis, sc.checked)).toEqual(expected);
       }),
       pbtParams(),
     );
@@ -358,8 +424,20 @@ describe('selectSources over generated configurations (criterion 8)', () => {
 
   it('returns nothing when every source is candidate or retired', () => {
     fc.assert(
-      fc.property(scenario(['candidate', 'retired']), ({ config, nowMillis }) => {
-        expect(selectSources(config, nowMillis)).toEqual([]);
+      fc.property(scenario(['candidate', 'retired']), ({ config, nowMillis, checked }) => {
+        expect(selectSources(config, nowMillis, checked)).toEqual([]);
+      }),
+      pbtParams(),
+    );
+  });
+
+  it('with nothing ever checked, returns exactly the fetchable sources', () => {
+    fc.assert(
+      fc.property(scenario(STATUSES), ({ config, nowMillis }) => {
+        const expected = config.sources.filter((s: Source) =>
+          oracleFetchable(s, config, nowMillis),
+        );
+        expect(selectSources(config, nowMillis, new Map())).toEqual(expected);
       }),
       pbtParams(),
     );
@@ -367,10 +445,34 @@ describe('selectSources over generated configurations (criterion 8)', () => {
 
   it('agrees with the oracle source by source on isFetchable and isDue', () => {
     fc.assert(
-      fc.property(scenario(STATUSES), ({ config, nowMillis }) => {
+      fc.property(scenario(STATUSES), (sc) => {
+        const { config, nowMillis } = sc;
         for (const s of config.sources) {
           expect(isFetchable(s, config, nowMillis)).toBe(oracleFetchable(s, config, nowMillis));
-          expect(isDue(s, config, nowMillis)).toBe(oracleDue(s, config, nowMillis));
+          const checked = checkedOf(sc, s);
+          expect(isDue(s, nowMillis, checked)).toBe(oracleDue(s, nowMillis, checked));
+        }
+      }),
+      pbtParams(),
+    );
+  });
+
+  it('isDue ignores status and dates', () => {
+    const variants: ReadonlyArray<Partial<Source>> = [
+      { status: 'active' },
+      { status: 'candidate' },
+      { status: 'retired' },
+      { activeFrom: '2099-01-01' },
+      { activeUntil: '2000-01-01' },
+    ];
+    fc.assert(
+      fc.property(scenario(STATUSES), (sc) => {
+        for (const s of sc.config.sources) {
+          const checked = checkedOf(sc, s);
+          const answer = isDue(s, sc.nowMillis, checked);
+          for (const variant of variants) {
+            expect(isDue({ ...s, ...variant }, sc.nowMillis, checked)).toBe(answer);
+          }
         }
       }),
       pbtParams(),

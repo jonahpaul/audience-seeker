@@ -255,7 +255,11 @@
         "tests/integration/run.test.ts",
         "tests/property/config.property.test.ts",
         "tests/unit/config.lifecycle.extra.test.ts",
-        "tests/unit/config.lifecycle.test.ts"
+        "tests/unit/config.lifecycle.test.ts",
+        "docs/decisions/0009-catch-up-for-due-sources.md",
+        "tests/unit/config.due.test.ts",
+        "tests/unit/markers.checked.test.ts",
+        "tests/integration/run.catch-up.test.ts"
       ]
     },
     {

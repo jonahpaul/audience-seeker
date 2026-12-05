@@ -2,15 +2,17 @@
   "latest_digest": "2026-03-15",
   "sources": [
     {
+      "checked": "2026-03-14T20:00:00.000Z",
       "etag": null,
       "last_modified": "Sat, 14 Mar 2026 12:00:00 GMT",
       "source": "src-bulletin"
     },
     {
+      "checked": "2026-03-14T20:00:00.000Z",
       "etag": "\"ledger-5102\"",
       "last_modified": null,
       "source": "src-news"
     }
   ],
-  "version": 1
+  "version": 2
 }

@@ -3,10 +3,13 @@
 // The run gets the test fetcher, the in-memory store and a collecting log sink from
 // tests/support/run-layers.ts; criterion 9 uses StoreDryRun and StoreLive in temporary folders.
 //
-// Clock: DAY_1 is 2026-03-14T20:00:00Z. It is the start of a 30-minute tick whose number is even,
-// so the 30- and 60-minute sources are both due, and it is not 00:00 UTC, so a 1440-minute source
-// is not. The configured zone is Etc/GMT-10 (UTC+10:00), where DAY_1 is 2026-03-15 06:00, so
-// `today` is 2026-03-15 while the UTC date is still 2026-03-14. DAY_2 is one day later.
+// Clock: DAY_1 is 2026-03-14T20:00:00Z, the start of a 30-minute tick. Since docs/decisions/0009
+// a source is due when it was never checked or its stored `checked` is in an earlier slot of its
+// cadence, so a source without a stored check is due on any tick, and a run in the same slot as
+// the last one does not fetch it again. The configured zone is Etc/GMT-10 (UTC+10:00), where
+// DAY_1 is 2026-03-15 06:00, so `today` is 2026-03-15 while the UTC date is still 2026-03-14.
+// DAY_2 is one day later. The markers file is version 2 (0009); the expected one has `checked`
+// at 2026-03-14T20:00:00.000Z for both sources. Catch-up cases are in run.catch-up.test.ts.
 //
 // Every name, place and host is invented; hosts are under .example.
 import {
@@ -300,16 +303,28 @@ describe('criterion 3: the fixture run (C13, C18)', () => {
 });
 
 describe('criterion 4: the same inputs again (C13, C24)', () => {
-  it.effect('a second run writes nothing and leaves every file byte-identical', () => {
+  it.effect('a second run in the same slot fetches nothing and writes nothing', () => {
+    // Since 0009 both sources were checked in this slot by the first run, so the second run
+    // selects neither. Byte-identical output after a run that fetches again is criterion 11
+    // of 0009, in run.catch-up.test.ts.
     const env = setup();
-    const finished = EXPECTED_LOG[1]?.replace('"stored":1', '"stored":0');
+    const finished = JSON.stringify({
+      duration_ms: 0,
+      event: 'run_finished',
+      failed: 0,
+      items: 0,
+      matched: 0,
+      sources: 0,
+      stored: 0,
+    });
     return Effect.gen(function* () {
       yield* runAt(env, DAY_1);
       const files = new Map(env.store.files);
       const writes = env.store.writes.length;
       const linesBefore = env.sink.lines.length;
       const summary = yield* runAt(env, DAY_1);
-      expect(summary).toEqual(summaryOf(2, 0, 3, 1, 0));
+      expect(summary).toEqual(summaryOf(0, 0, 0, 0, 0));
+      expect(env.fetcher.requests).toHaveLength(2);
       expect(env.store.writes.length).toBe(writes);
       expect(env.store.files).toEqual(files);
       expect(env.sink.lines.slice(linesBefore)).toEqual(['{"event":"run_started"}', finished]);
@@ -388,13 +403,24 @@ describe('criterion 5: one source fails while the other succeeds (C08, C09)', ()
         ],
         version: 1,
       });
+      // The bulletin's check moves to DAY_2's tick; the failed source keeps its DAY_1 entry.
       const markers = canonicalText({
         latest_digest: '2026-03-16',
         sources: [
-          { etag: QUILL_ETAG, last_modified: QUILL_MODIFIED, source: 'src-bulletin' },
-          { etag: NEWS_ETAG, last_modified: null, source: 'src-news' },
+          {
+            checked: '2026-03-15T20:00:00.000Z',
+            etag: QUILL_ETAG,
+            last_modified: QUILL_MODIFIED,
+            source: 'src-bulletin',
+          },
+          {
+            checked: '2026-03-14T20:00:00.000Z',
+            etag: NEWS_ETAG,
+            last_modified: null,
+            source: 'src-news',
+          },
         ],
-        version: 1,
+        version: 2,
       });
       return Effect.gen(function* () {
         const summary = yield* runAt(env, DAY_2);
@@ -462,7 +488,7 @@ describe('criterion 6: sources that are not selected are never fetched (C17)', (
     // Ended on 2026-03-14: still inside its dates by the UTC date, outside by the local one.
     const ended = feed('src-ended', { active_until: '2026-03-14' });
     const later = feed('src-later', { active_from: '2026-03-16' });
-    // Due only on the tick that starts at 00:00 UTC.
+    // Checked at 00:00Z on the same UTC day (below), so not due again until the next one.
     const daily = feed('src-daily', { cadence_minutes: 1440 });
     const config = {
       ...base,
@@ -472,21 +498,33 @@ describe('criterion 6: sources that are not selected are never fetched (C17)', (
     for (const extra of [retired, candidate, ended, later, daily]) {
       answers.set(extra.url, fetched(NEWS_BODY, null, null));
     }
-    const dailyMarkers = canonicalText({
-      latest_digest: null,
-      sources: [{ etag: '"daily-7"', last_modified: null, source: 'src-daily' }],
-      version: 1,
-    });
+    const dailyEntry = {
+      checked: '2026-03-14T00:00:00.000Z',
+      etag: '"daily-7"',
+      last_modified: null,
+      source: 'src-daily',
+    };
+    const dailyMarkers = canonicalText({ latest_digest: null, sources: [dailyEntry], version: 2 });
     const files = withFile(configFiles(), SOURCES, canonicalText(config));
     const env = setup(withFile(files, MARKERS, dailyMarkers), answers);
     const markers = canonicalText({
       latest_digest: '2026-03-15',
       sources: [
-        { etag: null, last_modified: BULLETIN_MODIFIED, source: 'src-bulletin' },
-        { etag: '"daily-7"', last_modified: null, source: 'src-daily' },
-        { etag: NEWS_ETAG, last_modified: null, source: 'src-news' },
+        {
+          checked: '2026-03-14T20:00:00.000Z',
+          etag: null,
+          last_modified: BULLETIN_MODIFIED,
+          source: 'src-bulletin',
+        },
+        dailyEntry,
+        {
+          checked: '2026-03-14T20:00:00.000Z',
+          etag: NEWS_ETAG,
+          last_modified: null,
+          source: 'src-news',
+        },
       ],
-      version: 1,
+      version: 2,
     });
     return Effect.gen(function* () {
       const summary = yield* runAt(env, DAY_1);
@@ -501,11 +539,26 @@ describe('criterion 6: sources that are not selected are never fetched (C17)', (
     const goneMarkers = canonicalText({
       latest_digest: '2026-03-15',
       sources: [
-        { etag: null, last_modified: BULLETIN_MODIFIED, source: 'src-bulletin' },
-        { etag: '"gone-3"', last_modified: null, source: 'src-gone' },
-        { etag: NEWS_ETAG, last_modified: null, source: 'src-news' },
+        {
+          checked: '2026-03-14T20:00:00.000Z',
+          etag: null,
+          last_modified: BULLETIN_MODIFIED,
+          source: 'src-bulletin',
+        },
+        {
+          checked: '2026-03-01T00:00:00.000Z',
+          etag: '"gone-3"',
+          last_modified: null,
+          source: 'src-gone',
+        },
+        {
+          checked: '2026-03-14T20:00:00.000Z',
+          etag: NEWS_ETAG,
+          last_modified: null,
+          source: 'src-news',
+        },
       ],
-      version: 1,
+      version: 2,
     });
     const goneHealth = canonicalText({
       sources: [
@@ -560,16 +613,35 @@ describe('criterion 7: unreadable configuration or state (C08, C11)', () => {
     sources: [{ since: '2026-03-15', source: 'src-news', state: 'down' }],
     version: 1,
   });
+  const newsChecked = (checked: unknown) => ({
+    checked,
+    etag: NEWS_ETAG,
+    last_modified: null,
+    source: 'src-news',
+  });
   const repeatedSource = canonicalText({
     latest_digest: null,
-    sources: [
-      { etag: null, last_modified: null, source: 'src-news' },
-      { etag: null, last_modified: null, source: 'src-news' },
-    ],
+    sources: [newsChecked('2026-03-14T20:00:00.000Z'), newsChecked('2026-03-14T20:00:00.000Z')],
+    version: 2,
+  });
+  const extraKey = canonicalText({ extra: 1, latest_digest: null, sources: [], version: 2 });
+  const badDate = canonicalText({ latest_digest: '2026-02-30', sources: [], version: 2 });
+  const version3 = canonicalText({ latest_digest: null, sources: [], version: 3 });
+  const checkedV1 = canonicalText({
+    latest_digest: null,
+    sources: [newsChecked('2026-03-14T20:00:00.000Z')],
     version: 1,
   });
-  const extraKey = canonicalText({ extra: 1, latest_digest: null, sources: [], version: 1 });
-  const badDate = canonicalText({ latest_digest: '2026-02-30', sources: [], version: 1 });
+  const noChecked = canonicalText({
+    latest_digest: null,
+    sources: [{ etag: NEWS_ETAG, last_modified: null, source: 'src-news' }],
+    version: 2,
+  });
+  const noSuchInstant = canonicalText({
+    latest_digest: null,
+    sources: [newsChecked('2026-02-30T20:00:00.000Z')],
+    version: 2,
+  });
   const stateCases: ReadonlyArray<FileCase> = [
     ['evidence cut off mid-file', EVIDENCE, EXPECTED_EVIDENCE.slice(0, 120)],
     ['evidence of the wrong shape', EVIDENCE, canonicalText({ evidence: {}, version: 1 })],
@@ -582,6 +654,11 @@ describe('criterion 7: unreadable configuration or state (C08, C11)', () => {
     ['markers without latest_digest', MARKERS, canonicalText({ sources: [], version: 1 })],
     ['markers with a date that does not exist', MARKERS, badDate],
     ['markers with a repeated source', MARKERS, repeatedSource],
+    // docs/decisions/0009: version 2 and its `checked`.
+    ['markers of version 3', MARKERS, version3],
+    ['markers of version 1 with a checked key', MARKERS, checkedV1],
+    ['markers of version 2 without checked', MARKERS, noChecked],
+    ['markers with a checked instant that does not exist', MARKERS, noSuchInstant],
   ];
 
   for (const [label, path, text] of stateCases) {
@@ -707,10 +784,11 @@ describe('criterion 9: StoreDryRun (C14)', () => {
 
 describe('criterion 12: conditional requests', () => {
   it.effect('the second run sends the markers the first run stored', () => {
+    // An hour later, so both sources are in a later slot of their cadence (0009).
     const env = setup();
     return Effect.gen(function* () {
       yield* runAt(env, DAY_1);
-      yield* runAt(env, DAY_1);
+      yield* runAt(env, DAY_1 + 3_600_000);
       expect(env.fetcher.requests.slice(2)).toEqual([
         { url: NEWS_URL, etag: NEWS_ETAG, lastModified: null },
         { url: BULLETIN_URL, etag: null, lastModified: BULLETIN_MODIFIED },
@@ -718,9 +796,28 @@ describe('criterion 12: conditional requests', () => {
     });
   });
 
-  it.effect('NotModified the next day keeps records, markers and health; the date moves', () => {
+  it.effect('NotModified the next day keeps records, validators and health; the date moves', () => {
     const env = setup();
     const readme = EXPECTED_README.replace('As of 2026-03-15.', 'As of 2026-03-16.');
+    // Since 0009 the check time moves to DAY_2's tick; the validators stay.
+    const markers = canonicalText({
+      latest_digest: '2026-03-15',
+      sources: [
+        {
+          checked: '2026-03-15T20:00:00.000Z',
+          etag: null,
+          last_modified: BULLETIN_MODIFIED,
+          source: 'src-bulletin',
+        },
+        {
+          checked: '2026-03-15T20:00:00.000Z',
+          etag: NEWS_ETAG,
+          last_modified: null,
+          source: 'src-news',
+        },
+      ],
+      version: 2,
+    });
     return Effect.gen(function* () {
       yield* runAt(env, DAY_1);
       env.fetcher.answers.set(NEWS_URL, NOT_MODIFIED);
@@ -732,8 +829,9 @@ describe('criterion 12: conditional requests', () => {
         { url: NEWS_URL, etag: NEWS_ETAG, lastModified: null },
         { url: BULLETIN_URL, etag: null, lastModified: BULLETIN_MODIFIED },
       ]);
-      expect(env.store.writes.slice(writes).map((write) => write.path)).toEqual([README]);
-      const unchanged = EXPECTED.filter(([path]) => path !== README);
+      expect(env.store.writes.slice(writes).map((write) => write.path)).toEqual([MARKERS, README]);
+      expect(env.store.files.get(MARKERS)).toBe(markers);
+      const unchanged = EXPECTED.filter(([path]) => path !== README && path !== MARKERS);
       expectFiles(env, unchanged);
       expect(env.store.files.has(DIGEST_2)).toBe(false);
       expect(env.store.files.get(README)).toBe(readme);

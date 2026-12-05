@@ -1,13 +1,15 @@
-// Criteria 6 and 7 of docs/decisions/0001: which sources may be fetched, and on which tick
-// (C17). Every instant is fixed with Date.UTC, and the comment next to each case gives the
-// local calendar time by hand so a reader can check the expectation without running code.
+// Criterion 6 of docs/decisions/0001: which sources may be fetched (C17), and a worked example
+// of selectSources with the stored check times of docs/decisions/0009. 0001's criterion 7 (the
+// cadence table) is replaced by 0009; its cases are in tests/unit/config.due.test.ts. Every
+// instant is fixed with Date.UTC, and the comment next to each case gives the local calendar
+// time by hand so a reader can check the expectation without running code.
 import { describe, expect, it } from '@effect/vitest';
 
 import {
-  isDue,
   isFetchable,
   selectSources,
   type Source,
+  type SourceId,
   type SourcesConfig,
 } from '../../src/domain/config.js';
 import { asSourceId } from '../support/config-checks.js';
@@ -449,122 +451,18 @@ describe('isFetchable across daylight-saving changes (criterion 6)', () => {
   ]);
 });
 
-// A 30-minute tick is 1 800 000 ms. 2026-03-10T00:00Z is day 20522 after 1970-01-01
-// (2026-01-01 is day 20454, plus 31 + 28 + 9), so its tick number is 20522 x 48 = 985056:
-// even, and a multiple of 48. Day boundaries in UTC are tick boundaries for this tick.
+// 0001's cadence table (criterion 7) is replaced by docs/decisions/0009: the cases for isDue
+// and tickStart are in tests/unit/config.due.test.ts.
 const TICK_MS = 30 * 60_000;
 const DAY_START = Date.UTC(2026, 2, 10, 0, 0, 0, 0);
 
-const dueTicks = (s: Source, config: SourcesConfig, from: number, count: number): number[] => {
-  const due: number[] = [];
-  for (let k = 0; k < count; k++) {
-    if (isDue(s, config, from + k * TICK_MS)) due.push(k);
-  }
-  return due;
-};
+const NEVER_CHECKED: ReadonlyMap<SourceId, number> = new Map();
 
-describe('isDue with a 30-minute tick (criterion 7)', () => {
-  const config = configFor(UTC);
-  const allTicks = Array.from({ length: 96 }, (_, k) => k);
+/** Every source of the configuration checked at `at`. */
+const allCheckedAt = (config: SourcesConfig, at: number): ReadonlyMap<SourceId, number> =>
+  new Map(config.sources.map((s: Source) => [s.id, at] as const));
 
-  it('a 30-minute source is due on every tick', () => {
-    expect(dueTicks(source({ cadenceMinutes: 30 }), config, DAY_START, 96)).toEqual(allTicks);
-  });
-
-  it('a 60-minute source is due on every second tick, starting at 00:00Z', () => {
-    expect(dueTicks(source({ cadenceMinutes: 60 }), config, DAY_START, 96)).toEqual(
-      allTicks.filter((k) => k % 2 === 0),
-    );
-  });
-
-  it('a 1440-minute source is due on the 00:00Z tick of each day only', () => {
-    expect(dueTicks(source({ cadenceMinutes: 1440 }), config, DAY_START, 96)).toEqual([0, 48]);
-  });
-
-  it('a 1440-minute source is due on exactly one tick in any 48 consecutive ticks', () => {
-    // From 2026-03-10T07:30Z (tick 15 of the day) the only due tick is 2026-03-11T00:00Z,
-    // which is 33 ticks later.
-    const from = DAY_START + 15 * TICK_MS;
-    expect(dueTicks(source({ cadenceMinutes: 1440 }), config, from, 48)).toEqual([33]);
-  });
-
-  it('gives the same answer for every instant inside one tick', () => {
-    const insideFirstTick = [
-      DAY_START, // 00:00:00.000Z
-      DAY_START + 754_567, // 00:12:34.567Z
-      DAY_START + TICK_MS - 1, // 00:29:59.999Z
-    ];
-    const insideSecondTick = [
-      DAY_START + TICK_MS, // 00:30:00.000Z
-      DAY_START + TICK_MS + 1, // 00:30:00.001Z
-      DAY_START + 2 * TICK_MS - 1, // 00:59:59.999Z
-    ];
-    for (const cadenceMinutes of [30, 60, 1440]) {
-      const s = source({ cadenceMinutes });
-      const first = insideFirstTick.map((at) => isDue(s, config, at));
-      const second = insideSecondTick.map((at) => isDue(s, config, at));
-      expect(first).toEqual([true, true, true]);
-      expect(second).toEqual(cadenceMinutes === 30 ? [true, true, true] : [false, false, false]);
-    }
-  });
-
-  it('ignores status and dates: only the cadence decides', () => {
-    // The dates below all exclude 2026-03-10 and 2026-03-11, the days the ticks fall on.
-    const dated: ReadonlyArray<Partial<Source>> = [
-      {},
-      { activeUntil: '2026-03-01' },
-      { activeFrom: '2026-04-01' },
-      { activeFrom: '2026-01-01', activeUntil: '2026-01-31' },
-    ];
-    const expectedByCadence: ReadonlyArray<readonly [number, ReadonlyArray<number>]> = [
-      [30, allTicks],
-      [60, allTicks.filter((k) => k % 2 === 0)],
-      [1440, [0, 48]],
-    ];
-    for (const [cadenceMinutes, expected] of expectedByCadence) {
-      for (const status of ['candidate', 'active', 'retired'] as const) {
-        for (const dates of dated) {
-          const s = source({ cadenceMinutes, status, ...dates });
-          expect(dueTicks(s, config, DAY_START, 96)).toEqual(expected);
-        }
-      }
-    }
-  });
-
-  it('does not depend on the time zone', () => {
-    // The tick number comes from the instant alone, so the daily source is due at 00:00Z
-    // whatever the configured zone.
-    const s = source({ cadenceMinutes: 1440 });
-    for (const timeZone of [AHEAD, BEHIND]) {
-      expect(dueTicks(s, configFor(timeZone), DAY_START, 96)).toEqual([0, 48]);
-    }
-  });
-});
-
-describe('isDue with a daily tick and a weekly cadence (criterion 7)', () => {
-  // A 1440-minute tick numbers whole UTC days. 10080 / 1440 = 7, so the source is due on
-  // days whose number is a multiple of 7. 2026-03-05 is day 20517 = 7 x 2931.
-  const config = configFor(UTC, 1440);
-  const weekly = source({ cadenceMinutes: 10080 });
-
-  it('is due on day 20517 (2026-03-05), at any time of that day', () => {
-    expect(isDue(weekly, config, Date.UTC(2026, 2, 5, 0, 0, 0, 0))).toBe(true);
-    expect(isDue(weekly, config, Date.UTC(2026, 2, 5, 12, 0, 0, 0))).toBe(true);
-    expect(isDue(weekly, config, Date.UTC(2026, 2, 5, 23, 59, 59, 999))).toBe(true);
-  });
-
-  it('is not due on the following six days', () => {
-    for (let day = 6; day <= 11; day++) {
-      expect(isDue(weekly, config, Date.UTC(2026, 2, day, 12, 0, 0, 0))).toBe(false);
-    }
-  });
-
-  it('is due again on day 20524 (2026-03-12)', () => {
-    expect(isDue(weekly, config, Date.UTC(2026, 2, 12, 0, 0, 0, 0))).toBe(true);
-  });
-});
-
-describe('selectSources, worked example (supports criterion 8)', () => {
+describe('selectSources, worked example (0001 criterion 8; 0009 criterion 2)', () => {
   const a = source({ id: asSourceId('src-a'), cadenceMinutes: 30 });
   const b = source({ id: asSourceId('src-b'), cadenceMinutes: 60 });
   const c = source({ id: asSourceId('src-c'), status: 'candidate', cadenceMinutes: 30 });
@@ -582,34 +480,80 @@ describe('selectSources, worked example (supports criterion 8)', () => {
     timeZone: UTC,
     sources: [a, b, c, d, e, f, g],
   };
-  const selectedIds = (cfg: SourcesConfig, at: number): ReadonlyArray<string> =>
-    selectSources(cfg, at).map((s: Source) => s.id);
+  const selectedIds = (
+    cfg: SourcesConfig,
+    at: number,
+    checked: ReadonlyMap<SourceId, number>,
+  ): ReadonlyArray<string> => selectSources(cfg, at, checked).map((s: Source) => s.id);
+  const checkedAtDayStart = allCheckedAt(config, DAY_START);
 
-  it('at 2026-03-10T00:00Z selects every active, in-date, due source in file order', () => {
-    // a: every tick; b: even tick; f: first tick of the day; g: its one day.
-    // c candidate, d retired, e ended on 2026-03-09.
-    expect(selectSources(config, DAY_START)).toEqual([a, b, f, g]);
+  it('never checked, at 2026-03-10T00:00Z: every active, in-date source in file order', () => {
+    // c candidate, d retired, e ended on 2026-03-09; the rest were never checked.
+    expect(selectSources(config, DAY_START, NEVER_CHECKED)).toEqual([a, b, f, g]);
   });
 
-  it('at 2026-03-10T00:30Z selects only the 30-minute sources still in date', () => {
-    expect(selectedIds(config, DAY_START + TICK_MS)).toEqual(['src-a', 'src-g']);
+  it('never checked, at 2026-03-10T00:30Z: still every active, in-date source', () => {
+    // 0001 would have skipped b and f here; with no stored check they are due on any tick.
+    expect(selectSources(config, DAY_START + TICK_MS, NEVER_CHECKED)).toEqual([a, b, f, g]);
   });
 
-  it('at 2026-03-11T00:00Z no longer selects the one-day source', () => {
-    expect(selectedIds(config, DAY_START + 48 * TICK_MS)).toEqual(['src-a', 'src-b', 'src-f']);
+  it('all checked at 00:00Z, at 00:30Z: only the 30-minute sources still in date', () => {
+    expect(selectedIds(config, DAY_START + TICK_MS, checkedAtDayStart)).toEqual(['src-a', 'src-g']);
+  });
+
+  it('all checked at 00:00Z, at 00:59:59.999Z: still only the 30-minute sources', () => {
+    const at = DAY_START + 2 * TICK_MS - 1;
+    expect(selectedIds(config, at, checkedAtDayStart)).toEqual(['src-a', 'src-g']);
+  });
+
+  it('all checked at 00:00Z, at 01:00Z: the hourly source is due again', () => {
+    const at = DAY_START + 2 * TICK_MS;
+    expect(selectedIds(config, at, checkedAtDayStart)).toEqual(['src-a', 'src-b', 'src-g']);
+  });
+
+  it('all checked at 00:00Z, at 2026-03-11T00:00Z: the one-day source is out of its dates', () => {
+    const at = DAY_START + 48 * TICK_MS;
+    expect(selectedIds(config, at, checkedAtDayStart)).toEqual(['src-a', 'src-b', 'src-f']);
+  });
+
+  it('all checked at 00:00Z, at 00:00Z: nothing is due again in the same slot', () => {
+    expect(selectSources(config, DAY_START, checkedAtDayStart)).toEqual([]);
+  });
+
+  it('a check stored later than now is not trusted: that source is selected', () => {
+    const checked = new Map(checkedAtDayStart);
+    checked.set(b.id, DAY_START + 3 * TICK_MS);
+    expect(selectedIds(config, DAY_START + TICK_MS, checked)).toEqual(['src-a', 'src-b', 'src-g']);
+  });
+
+  it('a stored check of a candidate, retired or ended source does not select it', () => {
+    // Long ago, so each would be due; status and dates still keep them out.
+    const longAgo = allCheckedAt(config, DAY_START - 30 * 48 * TICK_MS);
+    expect(selectedIds(config, DAY_START, longAgo)).toEqual(['src-a', 'src-b', 'src-f', 'src-g']);
+  });
+
+  it('an entry for a source that is not configured changes nothing', () => {
+    const checked = new Map(checkedAtDayStart);
+    checked.set(asSourceId('src-gone'), DAY_START - 48 * TICK_MS);
+    expect(selectedIds(config, DAY_START + TICK_MS, checked)).toEqual(['src-a', 'src-g']);
   });
 
   it('keeps the order of the file, not a sorted order', () => {
     const reversed: SourcesConfig = { ...config, sources: [...config.sources].reverse() };
-    expect(selectedIds(reversed, DAY_START)).toEqual(['src-g', 'src-f', 'src-b', 'src-a']);
+    expect(selectedIds(reversed, DAY_START, NEVER_CHECKED)).toEqual([
+      'src-g',
+      'src-f',
+      'src-b',
+      'src-a',
+    ]);
   });
 
   it('selects nothing when every source is candidate or retired', () => {
     const inactive: SourcesConfig = { ...config, sources: [c, d] };
-    expect(selectSources(inactive, DAY_START)).toEqual([]);
+    expect(selectSources(inactive, DAY_START, NEVER_CHECKED)).toEqual([]);
   });
 
   it('selects nothing from an empty file', () => {
-    expect(selectSources({ ...config, sources: [] }, DAY_START)).toEqual([]);
+    expect(selectSources({ ...config, sources: [] }, DAY_START, NEVER_CHECKED)).toEqual([]);
   });
 });
