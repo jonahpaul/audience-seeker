@@ -58,6 +58,21 @@
         "next": "next",
         "max_pages": 60
       }
+    },
+    {
+      "id": "src-005",
+      "status": "active",
+      "adapter": "page",
+      "url": "https://club.harborvale.example/events/",
+      "cadence_minutes": 120,
+      "authority": "organizer_first_party",
+      "role_titles_apply": false,
+      "page": {
+        "container": "main .event-list",
+        "item": "article.event",
+        "title": "h3",
+        "link": "a.more"
+      }
     }
   ]
 }

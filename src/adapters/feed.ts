@@ -79,16 +79,19 @@ const BLOCK = new Set([
 /** Node types of htmlparser2's elements (`script` and `style` have types of their own). */
 const ELEMENT_TYPES = new Set(['tag', 'script', 'style']);
 
-/** The part of an htmlparser2 node that is read here. */
-interface HtmlNode {
+/** The part of an htmlparser2 node that is read here (and by the page adapter). */
+export interface HtmlNode {
   readonly type: string;
   readonly name?: string;
   readonly data?: string;
   readonly children?: ReadonlyArray<HtmlNode>;
 }
 
+/** True for an element node: a tag, a script or a style. */
+export const isHtmlElement = (node: HtmlNode): boolean => ELEMENT_TYPES.has(node.type);
+
 /** Runs of White_Space become one space; a space at either end is removed. */
-const collapseWhiteSpace = (text: string): string => {
+export const collapseWhiteSpace = (text: string): string => {
   const collapsed = text.replace(WHITE_SPACE_RUN, ' ');
   const start = collapsed.startsWith(' ') ? 1 : 0;
   const end =
@@ -96,17 +99,15 @@ const collapseWhiteSpace = (text: string): string => {
   return collapsed.slice(start, end);
 };
 
-/** HTML or text to plain text: tags removed, character references decoded. Pure. */
-export const toPlainText = (markup: string): string => {
-  // Without `<` or `&` there is nothing to parse, and the parser would return the text as is.
-  if (!markup.includes('<') && !markup.includes('&')) return collapseWhiteSpace(markup);
-
-  const root: HtmlNode | undefined = load(markup).root()[0];
-  if (root === undefined) return '';
-
+/**
+ * The text of a node and its descendants with character references decoded (the parser has
+ * done that) and white space as written, and `blockMark` where each block element starts and
+ * where it ends. The content of dropped elements, comments and directives is left out.
+ */
+export const textOfNode = (node: HtmlNode, blockMark: string): string => {
   // Iterative, so that deeply nested markup cannot exhaust the call stack.
   const out: string[] = [];
-  const pending: Array<HtmlNode | string> = [root];
+  const pending: Array<HtmlNode | string> = [node];
   for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
     if (typeof item === 'string') {
       out.push(item);
@@ -116,14 +117,14 @@ export const toPlainText = (markup: string): string => {
       out.push(item.data ?? '');
       continue;
     }
-    const isElement = ELEMENT_TYPES.has(item.type);
+    const isElement = isHtmlElement(item);
     if (!isElement && item.type !== 'root') continue; // comments, directives
     const name = isElement ? (item.name ?? '').toLowerCase() : '';
     if (DROPPED.has(name)) continue;
     const block = BLOCK.has(name);
     if (block) {
-      out.push(' ');
-      pending.push(' ');
+      out.push(blockMark);
+      pending.push(blockMark);
     }
     const children = item.children ?? [];
     for (let i = children.length - 1; i >= 0; i -= 1) {
@@ -131,7 +132,21 @@ export const toPlainText = (markup: string): string => {
       if (child !== undefined) pending.push(child);
     }
   }
-  return collapseWhiteSpace(out.join(''));
+  return out.join('');
+};
+
+/** The plain text of a parsed node, by the rules of `toPlainText`. Pure. */
+export const plainTextOfNode = (node: HtmlNode): string =>
+  collapseWhiteSpace(textOfNode(node, ' '));
+
+/** HTML or text to plain text: tags removed, character references decoded. Pure. */
+export const toPlainText = (markup: string): string => {
+  // Without `<` or `&` there is nothing to parse, and the parser would return the text as is.
+  if (!markup.includes('<') && !markup.includes('&')) return collapseWhiteSpace(markup);
+
+  const root: HtmlNode | undefined = load(markup).root()[0];
+  if (root === undefined) return '';
+  return plainTextOfNode(root);
 };
 
 // ---------------------------------------------------------------------------------------

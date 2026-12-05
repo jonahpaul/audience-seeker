@@ -17,7 +17,8 @@ const format = (fields: unknown): string => formatLogLine(fields);
 // The allow-list, from the decision note.
 
 const EVENTS = ['run_started', 'source_failed', 'run_finished', 'log_rejected'] as const;
-const ADAPTERS = ['json-api', 'feed'] as const;
+// 'page' since docs/decisions/0011.
+const ADAPTERS = ['json-api', 'feed', 'page'] as const;
 const ERROR_CLASSES = [
   'network',
   'timeout',

@@ -31,6 +31,11 @@ Findings from reviews that do not affect the first working collector and are def
 - **The run has no time budget of its own** (`src/pipeline/run.ts`, `.github/workflows/collect.yml`; review of 0010). A paged source is limited to 180 seconds, but many slow sources together could still pass the job's time limit, and a job that is ended writes nothing. Direction: a budget for the whole run, after which the remaining sources are left for the next run and what was read is written.
 - **A paged source whose host has moved shows a format change** (`src/pipeline/run.ts`; review of 0010). The first page follows the redirect, the next address then names the new host and is refused. The label points at the page format when the configured address is what is out of date.
 
+- **A page with more than 500 entries is cut without a sign** (`src/adapters/page.ts`, and `src/adapters/json-api.ts` for one page of JSON; review of 0011). The first 500 are read and the source looks healthy. Direction: treat a listing over the limit as a format change, as a paged listing over its page limit already is (0010).
+- **Relative links on a page resolve against the configured address, not the final one** (`src/layers/fetcher-live.ts`, `src/pipeline/run.ts`; review of 0011). After a redirect that changes the folder, a relative link is stored wrong. Direction: the fetcher reports the final address and the run passes it on.
+
+- **The nesting scan's count of `svg`/`math` contexts is not compared with the parser in a committed test** (`src/adapters/page.ts`, `tests/property/page.property.test.ts`; review of 0011). The parser keeps that count private, so only tree depth is compared. Before upgrading `cheerio` or its HTML parser, compare both counts by hand (reading the parser's private field) on seeded random documents, as was done once when the scan was written.
+
 ## Workflows
 
 - **Dependency code and the deploy key share a machine** (`.github/workflows/collect.yml`; 0007). The key is absent while dependency code runs, but that code has administrator rights on a hosted runner and could tamper with the scripts the later keyed step runs, or leave a process behind. Full separation needs a second job on a fresh machine, or a container for the collection step.

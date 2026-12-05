@@ -269,7 +269,8 @@ describe('formatLogLine: each field accepted and rejected (criterion 2)', () => 
       { ...SOURCE_FAILED, source: id },
       `{"adapter":"feed","error_class":"network","event":"source_failed","source":"${id}"}`,
     ]),
-    ...(['json-api', 'feed'] as const).map((a): Accepted => [
+    // 'page' since docs/decisions/0011: a page source that fails is logged like any other.
+    ...(['json-api', 'feed', 'page'] as const).map((a): Accepted => [
       `adapter ${a}`,
       { ...SOURCE_FAILED, adapter: a },
       `{"adapter":"${a}","error_class":"network","event":"source_failed","source":"src-001"}`,

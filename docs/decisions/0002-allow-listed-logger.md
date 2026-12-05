@@ -61,7 +61,7 @@ export declare const log: (fields: LogFields) => Effect.Effect<void, never, LogS
 - A line is a JSON object on one line. Keys are in ascending order, there is no whitespace, and absent fields are omitted. Example: `{"adapter":"feed","duration_ms":412,"error_class":"timeout","event":"source_failed","source":"src-001"}`.
 - `event` is required and is one of the listed names.
 - `source` matches the source id shape from 0001: `^[a-z0-9]+(-[a-z0-9]+)*$`, 2 to 32 characters.
-- `adapter` and `error_class` are one of their listed values.
+- `adapter` and `error_class` are one of their listed values. _Extended by 0011:_ `adapter` also takes `page`.
 - `sources`, `items`, `matched`, `stored`, `failed` and `duration_ms` are safe integers from 0 to 1 000 000 000.
 - Each event allows only its own fields, and a field on the wrong event is a rule break:
 

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Varrowick Rowing Club: events</title>
+<link rel="stylesheet" href="/static/club.css">
+</head>
+<body>
+<header>
+<nav><a class="more" href="/">Home</a> <a class="more" href="/join/">Join</a></nav>
+<article class="event">
+<h3>Mara Quill on the club noticeboard</h3>
+<p>This teaser sits outside the event list and is not an entry.</p>
+<a class="more" href="/noticeboard/">Read more</a>
+</article>
+</header>
+<main>
+<h1>Events</h1>
+<section class="event-list">
+<article class="event">
+<h3>Mara Quill opens the regatta</h3>
+<p>Mara Quill will start the first race at the Orrinsby boathouse on <time datetime="2026-03-21T09:00:00Z">Saturday 21 March</time>.</p>
+<a class="more" href="regatta-opening/">Read more</a>
+</article>
+<article class="event">
+<h3>Net mending workshop</h3>
+<p>Bring your own twine &amp; a flask.</p>
+<a class="more" href="/events/net-mending/">Read more</a>
+</article>
+<article class="event">
+<h3>Lantern walk</h3>
+<p>Mara Quill joins the lantern walk along the quay.</p>
+</article>
+</section>
+</main>
+<footer><p>Varrowick Rowing Club, Quay Road</p></footer>
+</body>
+</html>

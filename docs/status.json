@@ -98,7 +98,13 @@
         "tests/unit/json-api.page.test.ts",
         "tests/unit/config.json-paging.test.ts",
         "tests/integration/run.paged.test.ts",
-        "tests/integration/run.paged.extra.test.ts"
+        "tests/integration/run.paged.extra.test.ts",
+        "docs/decisions/0011-page-adapter.md",
+        "tests/unit/page.test.ts",
+        "tests/unit/page.extra.test.ts",
+        "tests/unit/config.page-mapping.test.ts",
+        "tests/integration/run.page.test.ts",
+        "tests/property/page.property.test.ts"
       ]
     },
     {

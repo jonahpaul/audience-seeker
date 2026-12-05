@@ -12,7 +12,7 @@ This note is the agreed target: the public interface and the acceptance criteria
 import type { Result } from 'effect';
 
 export type SourceStatus = 'candidate' | 'active' | 'retired';
-export type AdapterType = 'json-api' | 'feed';
+export type AdapterType = 'json-api' | 'feed'; // extended by 0011: 'page', which carries a `page` object and no `json`
 export type SourceAuthority =
   | 'official_office'
   | 'subject_first_party'

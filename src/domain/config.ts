@@ -1,5 +1,5 @@
 // Source configuration and source lifecycle (docs/decisions/0001, with when a source is due
-// from 0009; contracts C01, C17, C23).
+// from 0009 and the page object from 0011; contracts C01, C17, C23).
 //
 // Pure: no IO, no clock, no environment access. The current time is always passed in.
 //
@@ -25,7 +25,7 @@ import {
 } from './decoding.js';
 
 export type SourceStatus = 'candidate' | 'active' | 'retired';
-export type AdapterType = 'json-api' | 'feed';
+export type AdapterType = 'json-api' | 'feed' | 'page';
 export type SourceAuthority =
   | 'official_office'
   | 'subject_first_party'
@@ -54,6 +54,7 @@ export interface Source {
   readonly activeUntil?: string; // 'YYYY-MM-DD', inclusive
   readonly credentialEnv?: string; // the NAME of an environment variable
   readonly json?: JsonMapping; // present exactly when the adapter is 'json-api'
+  readonly page?: PageMapping; // present exactly when the adapter is 'page'
 }
 
 /**
@@ -76,6 +77,18 @@ export interface JsonMapping {
   readonly next?: string;
   /** The most pages requested in one run, from 2 to 100 (docs/decisions/0010). */
   readonly maxPages?: number;
+}
+
+/**
+ * Which elements of a `page` source's page are its entries (docs/decisions/0011). Each is a CSS
+ * selector as written in configuration; decoding checks only its length and characters, and
+ * the page adapter finds out whether it can be parsed.
+ */
+export interface PageMapping {
+  readonly container: string;
+  readonly item: string;
+  readonly title?: string;
+  readonly link?: string;
 }
 
 export interface SourcesConfig {
@@ -113,7 +126,7 @@ export interface ConfigError {
 // ---------------------------------------------------------------------------------------
 
 const STATUSES: ReadonlyArray<SourceStatus> = ['candidate', 'active', 'retired'];
-const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed'];
+const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed', 'page'];
 
 const TOP_LEVEL_KEYS: ReadonlyArray<string> = ['tick_minutes', 'time_zone', 'sources'];
 const SOURCE_KEYS: ReadonlyArray<string> = [
@@ -128,6 +141,7 @@ const SOURCE_KEYS: ReadonlyArray<string> = [
   'active_until',
   'credential_env',
   'json',
+  'page',
 ];
 const JSON_KEYS: ReadonlyArray<string> = [
   'items',
@@ -140,6 +154,8 @@ const JSON_KEYS: ReadonlyArray<string> = [
   'next',
   'max_pages',
 ];
+
+const PAGE_KEYS: ReadonlyArray<string> = ['container', 'item', 'title', 'link'];
 
 /** The page limit of a paged json-api source (docs/decisions/0010). */
 const MIN_MAX_PAGES = 2;
@@ -473,6 +489,78 @@ const decodeJsonMapping = (
 };
 
 // ---------------------------------------------------------------------------------------
+// Page mapping (docs/decisions/0011)
+// ---------------------------------------------------------------------------------------
+
+/** The longest selector accepted, in characters (code points). */
+const MAX_SELECTOR_LENGTH = 200;
+
+/** A control character (general category Cc): U+0000 to U+001F and U+007F to U+009F. */
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/** True when the text has 1 to 200 code points. Never walks past the 201st. */
+const hasSelectorLength = (text: string): boolean => {
+  if (text === '') return false;
+  // Every code point is one or two UTF-16 units, so these bounds are decided without a count.
+  if (text.length <= MAX_SELECTOR_LENGTH) return true;
+  if (text.length > 2 * MAX_SELECTOR_LENGTH) return false;
+  let count = 0;
+  for (const _ of text) {
+    count += 1;
+    if (count > MAX_SELECTOR_LENGTH) return false;
+  }
+  return true;
+};
+
+/**
+ * A selector field of the page object; undefined when absent or after recording one issue.
+ * The selector is not parsed here: a selector that cannot be parsed is found when the page
+ * is read, and makes that page Malformed.
+ */
+const decodeSelector = (
+  raw: Readonly<Record<string, unknown>>,
+  key: string,
+  path: string,
+  required: boolean,
+  issues: Issues,
+): string | undefined => {
+  const value = own(raw, key);
+  const text = required
+    ? requiredString(value, path, issues)
+    : optionalString(value, path, issues).value;
+  if (text === undefined) return undefined;
+  if (!hasSelectorLength(text) || CONTROL_CHARACTER.test(text)) {
+    issues.add(path, 'invalid_value');
+    return undefined;
+  }
+  return text;
+};
+
+/** The page object of a page source, or undefined after recording its issues. */
+const decodePageMapping = (raw: unknown, path: string, issues: Issues): PageMapping | undefined => {
+  if (!isRecord(raw)) {
+    issues.add(path, 'wrong_type');
+    return undefined;
+  }
+  const at = (key: string): string => `${path}.${key}`;
+  if (hasUnknownKey(raw, PAGE_KEYS)) issues.add(at(UNKNOWN), 'unknown_key');
+
+  const container = decodeSelector(raw, 'container', at('container'), true, issues);
+  const item = decodeSelector(raw, 'item', at('item'), true, issues);
+  const title = decodeSelector(raw, 'title', at('title'), false, issues);
+  const link = decodeSelector(raw, 'link', at('link'), false, issues);
+  // Any other issue recorded here (a refused optional selector, an unknown key) refuses the
+  // whole source in decodeSource, as for the json object.
+  if (container === undefined || item === undefined) return undefined;
+  return {
+    container,
+    item,
+    ...(title === undefined ? {} : { title }),
+    ...(link === undefined ? {} : { link }),
+  };
+};
+
+// ---------------------------------------------------------------------------------------
 // Decoding
 // ---------------------------------------------------------------------------------------
 
@@ -572,16 +660,27 @@ const decodeSource = (
     local.add(at('credential_env'), 'not_env_var_name');
   }
 
-  // A json-api source carries its mapping and a feed source does not. With an adapter that
+  // A json-api source carries its mapping and other sources do not. With an adapter that
   // did not decode, a json object that is present is still checked; an absent one is not.
   const rawJson = own(raw, 'json');
   let json: JsonMapping | undefined;
   if (rawJson === ABSENT) {
     if (adapter === 'json-api') local.add(at('json'), 'missing');
-  } else if (adapter === 'feed') {
+  } else if (adapter === 'feed' || adapter === 'page') {
     local.add(at('json'), 'invalid_value');
   } else {
     json = decodeJsonMapping(rawJson, at('json'), urlIsHttp, local);
+  }
+
+  // Likewise a page source carries its page object (docs/decisions/0011) and no other does.
+  const rawPage = own(raw, 'page');
+  let page: PageMapping | undefined;
+  if (rawPage === ABSENT) {
+    if (adapter === 'page') local.add(at('page'), 'missing');
+  } else if (adapter === 'feed' || adapter === 'json-api') {
+    local.add(at('page'), 'invalid_value');
+  } else {
+    page = decodePageMapping(rawPage, at('page'), local);
   }
 
   for (const issue of local.sorted()) issues.add(issue.path, issue.code);
@@ -594,7 +693,8 @@ const decodeSource = (
     url === undefined ||
     cadence === undefined ||
     typeof roleTitles !== 'boolean' ||
-    (adapter === 'json-api' && json === undefined)
+    (adapter === 'json-api' && json === undefined) ||
+    (adapter === 'page' && page === undefined)
   ) {
     return undefined;
   }
@@ -610,6 +710,7 @@ const decodeSource = (
     ...(activeUntil === undefined ? {} : { activeUntil }),
     ...(env.value === undefined ? {} : { credentialEnv: env.value }),
     ...(json === undefined ? {} : { json }),
+    ...(page === undefined ? {} : { page }),
   };
 };
 

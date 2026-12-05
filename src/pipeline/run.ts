@@ -1,5 +1,6 @@
-// One collection run (docs/decisions/0006, "The run", with catch-up from 0009 and paged JSON
-// sources from 0010; contracts C08, C09, C11, C12, C13, C14, C16, C17).
+// One collection run (docs/decisions/0006, "The run", with catch-up from 0009, paged JSON
+// sources from 0010 and page sources from 0011; contracts C08, C09, C11, C12, C13, C14, C16,
+// C17).
 //
 // Reads the configuration and the stored state, fetches the sources that are due by their
 // stored check times one at a time, keeps the items that mention the subject, and writes the
@@ -25,6 +26,7 @@ import { Clock, Effect, Result } from 'effect';
 
 import { type Malformed, parseFeed } from '../adapters/feed.js';
 import { parseJsonItems, parseJsonPage } from '../adapters/json-api.js';
+import { parsePageItems } from '../adapters/page.js';
 import {
   decodeSourcesConfig,
   type JsonMapping,
@@ -207,6 +209,14 @@ const MAX_PAGES_LIMIT = 100;
 /** How the source's adapter reads it, or null when the source cannot be read. */
 const readingOf = (source: Source): Reading | null => {
   if (source.adapter === 'feed') return { _tag: 'Single', parse: parseFeed };
+  if (source.adapter === 'page') {
+    // A page is read like a feed, through its mapping, with the source's own address as the
+    // address its links resolve against (docs/decisions/0011). A decoded page source always
+    // carries its mapping; a hand-built one may not.
+    const page = source.page;
+    if (page === undefined) return null;
+    return { _tag: 'Single', parse: (body) => parsePageItems(body, page, source.url) };
+  }
   // A json-api source always carries its mapping once decoded; a hand-built one may not.
   const mapping = source.json;
   if (mapping === undefined) return null;
@@ -382,8 +392,8 @@ const processPages = (
 /** One source's result. Never fails: a defect in its processing is its own `internal`. */
 const processSource = (source: Source, context: SourceContext): Effect.Effect<SourceResult> => {
   // Every adapter is fetched the same way and differs only in how the body is read
-  // (docs/decisions/0008 replaces 0006's rule for json-api sources); a paged json-api source
-  // is read page after page (docs/decisions/0010).
+  // (docs/decisions/0008 replaces 0006's rule for json-api sources, and 0011 adds page
+  // sources); a paged json-api source is read page after page (docs/decisions/0010).
   const reading = readingOf(source);
   const work =
     reading === null

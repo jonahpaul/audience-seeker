@@ -53,7 +53,7 @@ const EVENTS: ReadonlyArray<LogEventName> = [
   'run_finished',
   'log_rejected',
 ];
-const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed'];
+const ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed', 'page'];
 const ERROR_CLASSES: ReadonlyArray<ErrorClass> = [
   'network',
   'timeout',

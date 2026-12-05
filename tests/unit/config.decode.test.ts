@@ -106,6 +106,17 @@ const EXAMPLE_PAGED_JSON = {
   },
 };
 
+// The decoded page object of the example's page source (docs/decisions/0011), spread in the
+// same way so this file compiles before Source gains its page field.
+const EXAMPLE_PAGE = {
+  page: {
+    container: 'main .event-list',
+    item: 'article.event',
+    title: 'h3',
+    link: 'a.more',
+  },
+};
+
 describe('the example file (criterion 1)', () => {
   const expected: SourcesConfig = {
     tickMinutes: 30,
@@ -152,6 +163,16 @@ describe('the example file (criterion 1)', () => {
         roleTitlesApply: false,
         ...EXAMPLE_PAGED_JSON,
       },
+      {
+        id: asSourceId('src-005'),
+        status: 'active',
+        adapter: 'page',
+        url: 'https://club.harborvale.example/events/',
+        cadenceMinutes: 120,
+        authority: 'organizer_first_party',
+        roleTitlesApply: false,
+        ...EXAMPLE_PAGE,
+      },
     ],
   };
 
@@ -172,7 +193,7 @@ describe('the example file (criterion 1)', () => {
     // to Source['id'] must fail the type check. The runtime value is still a string.
     const decoded = decodeSuccess(readJson(exampleUrl));
     const decodedIds: ReadonlyArray<SourceId> = decoded.sources.map((s: Source) => s.id);
-    expect(decodedIds).toEqual(['src-001', 'src-002', 'src-003', 'src-004']);
+    expect(decodedIds).toEqual(['src-001', 'src-002', 'src-003', 'src-004', 'src-005']);
     const plain = ['src', '001'].join('-');
     // @ts-expect-error A plain string is not a SourceId; only the decoder makes one.
     const notBranded: Source['id'] = plain;
@@ -371,9 +392,14 @@ describe('source rules (criterion 2)', () => {
         ['JSON-API', 'invalid_value'],
         ['json_api', 'invalid_value'],
       ],
-      accepted: ['json-api', 'feed'],
-      // Only a json-api source carries the json object (docs/decisions/0008).
-      companion: (value) => (value === 'json-api' ? {} : { json: OMIT }),
+      accepted: ['json-api', 'feed', 'page'],
+      // Only a json-api source carries the json object (docs/decisions/0008), and only a page
+      // source the page object (docs/decisions/0011).
+      companion: (value) => {
+        if (value === 'json-api') return {};
+        if (value === 'page') return { json: OMIT, page: { container: 'ul', item: 'li' } };
+        return { json: OMIT };
+      },
     },
     {
       key: 'authority',

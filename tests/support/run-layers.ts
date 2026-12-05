@@ -161,7 +161,7 @@ const EVENT_FIELDS: Readonly<Record<string, EventFields>> = {
 };
 
 const COUNT_FIELDS = new Set(['sources', 'items', 'matched', 'stored', 'failed', 'duration_ms']);
-const ADAPTERS = new Set(['json-api', 'feed']);
+const ADAPTERS = new Set(['json-api', 'feed', 'page']);
 const ERROR_CLASSES = new Set([
   'network',
   'timeout',
