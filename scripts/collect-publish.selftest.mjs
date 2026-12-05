@@ -46,11 +46,13 @@ after(() => {
   for (const dir of temps) rmSync(dir, { recursive: true, force: true });
 });
 
-// This environment without GIT_*, NODE_TEST*, CIVIC_* or SSH_* variables.
+// The base of every child environment in this file: this environment without GIT_*,
+// NODE_TEST*, CIVIC_*, SSH_*, GITHUB_* or RUNNER_* variables. On an Actions runner GITHUB_OUTPUT,
+// GITHUB_ENV and the like point at real files; a case that needs one sets its own.
 function baseEnv() {
   const env = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (/^(GIT_|NODE_TEST|CIVIC_|SSH_)/.test(key)) continue;
+    if (/^(GIT_|NODE_TEST|CIVIC_|SSH_|GITHUB_|RUNNER_)/.test(key)) continue;
     env[key] = value;
   }
   return env;
@@ -362,7 +364,7 @@ const refused = {
     symlinkSync('config/sources.json', join(run, 'README.md'));
   },
   'a named pipe under digest/': (run) => {
-    execFileSync('mkfifo', [join(run, 'digest/linked.md')]);
+    execFileSync('mkfifo', [join(run, 'digest/linked.md')], { env: baseEnv() });
   },
   'a hidden file under state/': (run) => {
     write(run, { 'state/.gitattributes': '* filter=x\n' });
@@ -605,7 +607,9 @@ function wrapper(args, extra, options) {
 }
 
 const sockets = (dir) =>
-  execFileSync('find', [dir, '-type', 's'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  execFileSync('find', [dir, '-type', 's'], { encoding: 'utf8', env: baseEnv() })
+    .split('\n')
+    .filter(Boolean);
 
 const KEY_TEXT = ['not', 'a', 'key', 'Quillmere', 'Thornbury'].join('-');
 const REPO = 'quillmere-owner/thornbury-data';

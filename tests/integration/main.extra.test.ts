@@ -227,13 +227,16 @@ interface ChildResult {
   readonly stderr: string;
 }
 
-/** The environment for the child: this one without CIVIC_*, NODE_OPTIONS or NODE_TEST*. */
+/**
+ * The environment for the child: this one without CIVIC_*, NODE_OPTIONS, NODE_TEST*, GITHUB_*
+ * or RUNNER_*. On an Actions runner the GITHUB_* variables point at the step's own files
+ * (GITHUB_OUTPUT, GITHUB_ENV, ...), which a child must not be able to write to, and the result
+ * must not depend on which machine runs the test.
+ */
 const childEnv = (extra: Readonly<Record<string, string>>): NodeJS.ProcessEnv => {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith('CIVIC_') || key.startsWith('NODE_TEST') || key === 'NODE_OPTIONS') {
-      continue;
-    }
+    if (/^(CIVIC_|NODE_TEST|GITHUB_|RUNNER_)/.test(key) || key === 'NODE_OPTIONS') continue;
     env[key] = value;
   }
   return { ...env, ...extra };
