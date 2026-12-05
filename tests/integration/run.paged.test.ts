@@ -504,7 +504,9 @@ interface LaterCase {
   readonly errorClass: string;
 }
 
-const failingPage2 = FETCH_ERROR_CLASSES.map((errorClass): LaterCase => {
+// rate_limited moves `checked` (docs/decisions/0012); its case is in run.rate-limit.test.ts.
+const retriedClasses = FETCH_ERROR_CLASSES.filter((errorClass) => errorClass !== 'rate_limited');
+const failingPage2 = retriedClasses.map((errorClass): LaterCase => {
   return {
     label: `page 2 fails with ${errorClass}`,
     answers: [[P2, fetchFailure(errorClass)]],

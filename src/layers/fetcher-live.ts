@@ -32,8 +32,12 @@ const failure = (errorClass: FetchFailure['errorClass']): FetchFailure => ({
   errorClass,
 });
 
-/** The class of a final status that is neither 2xx, 304 nor a redirect. */
+/**
+ * The class of a final status that is neither 2xx, 304 nor a redirect. A 429 is "slow down"
+ * (docs/decisions/0012); its body, `Retry-After` and any `Location` are never read.
+ */
 const classOf = (status: number): FetchFailure['errorClass'] => {
+  if (status === 429) return 'rate_limited';
   if (status >= 400 && status <= 499) return 'http_client_error';
   if (status >= 500 && status <= 599) return 'http_server_error';
   return 'network'; // 1xx, or a 3xx that is not a redirect: no usable answer

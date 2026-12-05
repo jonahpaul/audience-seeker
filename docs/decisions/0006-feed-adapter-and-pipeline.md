@@ -33,6 +33,7 @@ export interface FetchFailure {
     | 'network'
     | 'timeout'
     | 'http_client_error'
+    | 'rate_limited' // added by 0012
     | 'http_server_error'
     | 'too_large';
 }

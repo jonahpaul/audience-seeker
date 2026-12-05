@@ -13,7 +13,9 @@
 // - One source never stops the others: a fetch failure, a malformed answer or a defect in its
 //   processing is that source's outcome, and the run goes on.
 // - A source's check time moves only after a usable answer (`ok`), so a source that failed is
-//   tried again by the next run, even in the same slot.
+//   tried again by the next run, even in the same slot. The one exception is a source that
+//   said "slow down" (`rate_limited`, docs/decisions/0012): it still fails, but its check time
+//   moves with its validators kept, so it waits for its next slot.
 // - A paged source is all or nothing: a listing that failed or was cut short on any page
 //   keeps nothing of the run. A next address from fetched text is requested only on the
 //   source's own https host and port, once per run, and at most `max_pages` pages are read,
@@ -165,7 +167,9 @@ interface SourceResult {
   readonly errorClass: ErrorClass | null; // set when the outcome is not 'ok'
   readonly items: number;
   readonly records: ReadonlyArray<Evidence>;
-  readonly markers: NewMarkers | null; // set exactly when the outcome is 'ok'; null: kept as is
+  // Set when the outcome is 'ok', and for a `rate_limited` failure (docs/decisions/0012):
+  // the source gets this run's check time with these validators. Null: kept as is.
+  readonly markers: NewMarkers | null;
 }
 
 const failedWith = (errorClass: ErrorClass): SourceResult => ({
@@ -180,6 +184,7 @@ const FETCH_CLASSES: ReadonlyArray<FetchFailure['errorClass']> = [
   'network',
   'timeout',
   'http_client_error',
+  'rate_limited',
   'http_server_error',
   'too_large',
 ];
@@ -195,6 +200,24 @@ interface SourceContext {
   readonly today: string;
   readonly stored: SourceMarkers | undefined;
 }
+
+/** The source's stored validators, unchanged: both null when it has no entry. */
+const keptMarkers = (context: SourceContext): NewMarkers => ({
+  etag: context.stored?.etag ?? null,
+  lastModified: context.stored?.lastModified ?? null,
+});
+
+/**
+ * The result of a failed fetch. A source that said "slow down" (`rate_limited`) is still a
+ * failure, but it gets this run's check time with its stored validators kept, so it is not
+ * asked again before its next cadence slot (docs/decisions/0012, rule 4). Every other class
+ * keeps the whole entry, and the source is tried again by the next run.
+ */
+const fetchFailed = (failure: FetchFailure, context: SourceContext): SourceResult => {
+  const errorClass = fetchClassOf(failure);
+  const result = failedWith(errorClass);
+  return errorClass === 'rate_limited' ? { ...result, markers: keptMarkers(context) } : result;
+};
 
 type Parse = (body: string) => Result.Result<ReadonlyArray<FeedItem>, Malformed>;
 
@@ -270,14 +293,11 @@ const processAnswer = (
         lastModified: context.stored?.lastModified ?? null,
       }),
     );
-    if (Result.isFailure(answer)) return failedWith(fetchClassOf(answer.failure));
+    if (Result.isFailure(answer)) return fetchFailed(answer.failure, context);
     const response = answer.success;
     if (response._tag === 'NotModified') {
       // The stored validators stay; the check time still moves.
-      const markers = {
-        etag: context.stored?.etag ?? null,
-        lastModified: context.stored?.lastModified ?? null,
-      };
+      const markers = keptMarkers(context);
       return { outcome: 'ok', errorClass: null, items: 0, records: [], markers };
     }
     const parsed = parse(response.body);
@@ -361,7 +381,8 @@ const processPages = (
       const answer = yield* Effect.result(
         context.fetcher.fetch({ url, etag: null, lastModified: null }),
       );
-      if (Result.isFailure(answer)) return failedWith(fetchClassOf(answer.failure));
+      // Whichever page failed, nothing of the listing is kept; a 429 still sets the check time.
+      if (Result.isFailure(answer)) return fetchFailed(answer.failure, context);
       const response = answer.success;
       // "Not modified" only answers a conditional request, and none was made.
       if (response._tag === 'NotModified') return failedWith('internal');
@@ -414,9 +435,10 @@ const hasContent = (entry: SourceMarkers): boolean =>
   entry.checked !== null || entry.etag !== null || entry.lastModified !== null;
 
 /**
- * The markers of configured sources only, with this run's `ok` answers applied: each gets
- * its new validators and `checked`, the start of this run's tick. Every other entry of a
- * configured source is kept as it was (docs/decisions/0009).
+ * The markers of configured sources only, with this run's updates applied (`ok` answers, and
+ * `rate_limited` failures with their stored validators, 0012): each gets its validators and
+ * `checked`, the start of this run's tick. Every other entry of a configured source is kept
+ * as it was (docs/decisions/0009).
  */
 const nextMarkers = (
   stored: Markers,
@@ -462,7 +484,8 @@ const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> 
     // 3. The date, and the outputs it names.
     const today = localDate(startedAt, config.timeZone);
     if (today === null) return yield* Effect.fail(runFailure('internal'));
-    // The check time this run gives a source with a usable answer: the start of its tick.
+    // The check time this run gives a source with a usable answer, or one that said "slow
+    // down" (`rate_limited`, docs/decisions/0012): the start of its tick.
     const checked = utcInstantText(tickStart(config, startedAt));
     if (checked === null) return yield* Effect.fail(runFailure('internal'));
     const readmeText = yield* readText(store, README_PATH);

@@ -330,7 +330,8 @@ describe('criterion 8: a page source in the run', () => {
     });
   });
 
-  for (const errorClass of FETCH_ERROR_CLASSES) {
+  // rate_limited moves `checked` (docs/decisions/0012); its case is in run.rate-limit.test.ts.
+  for (const errorClass of FETCH_ERROR_CLASSES.filter((e) => e !== 'rate_limited')) {
     it.effect(`a ${errorClass} failure keeps records and markers and shows failing`, () => {
       const env = setup();
       return Effect.gen(function* () {

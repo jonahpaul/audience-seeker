@@ -460,7 +460,10 @@ describe('criterion 8: checked moves only after ok', () => {
   }
 
   const failures: ReadonlyArray<readonly [label: string, answer: FetchAnswer]> = [
-    ...FETCH_ERROR_CLASSES.map((errorClass) => [errorClass, fetchFailure(errorClass)] as const),
+    // rate_limited moves `checked` (docs/decisions/0012); its case is in run.rate-limit.test.ts.
+    ...FETCH_ERROR_CLASSES.filter((e) => e !== 'rate_limited').map(
+      (errorClass) => [errorClass, fetchFailure(errorClass)] as const,
+    ),
     ['malformed, with new validators', fetched(HTML_PAGE, '"moved-1"', NEWER_MODIFIED)],
   ];
 

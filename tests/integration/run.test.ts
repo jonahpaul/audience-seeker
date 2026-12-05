@@ -378,7 +378,8 @@ describe('criterion 5: one source fails while the other succeeds (C08, C09)', ()
   const MOVED_MODIFIED = 'Sun, 15 Mar 2026 07:00:00 GMT';
 
   const cases: ReadonlyArray<FailureCase> = [
-    ...FETCH_ERROR_CLASSES.map(failedCase),
+    // rate_limited moves `checked` (docs/decisions/0012); its case is in run.rate-limit.test.ts.
+    ...FETCH_ERROR_CLASSES.filter((e) => e !== 'rate_limited').map(failedCase),
     {
       label: 'malformed (an HTML page with new markers)',
       answer: fetched(HTML_PAGE, '"moved-1"', MOVED_MODIFIED),

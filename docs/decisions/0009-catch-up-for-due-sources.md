@@ -17,7 +17,7 @@ Each source has **slots** as long as its cadence, counted from the Unix epoch: `
 
 So a source is fetched by the first run in each of its slots, whenever that run happens; a second run in the same slot does not fetch it again; and a source nobody fetched for several slots is fetched once, not once per missed slot. Changing a source's cadence needs no migration, because both sides of the comparison use the new cadence.
 
-`checked` is set only when the source's outcome in the run is `ok` (fetched and parsed, or not modified). After a failure or a malformed answer it is left as it was, so the source is tried again by the next run. A dry run writes nothing, as before.
+`checked` is set only when the source's outcome in the run is `ok` (fetched and parsed, or not modified). After a failure or a malformed answer it is left as it was, so the source is tried again by the next run. A dry run writes nothing, as before. One exception was added by 0012: a source answered with status 429 also gets `checked`, with its validators kept, so it waits for its next slot.
 
 ## Interface
 
@@ -64,7 +64,7 @@ export interface SourceMarkers {
 
 - The run reads the markers before selecting, and selects with each source's `checked`.
 - A source whose outcome is `ok` gets `checked` set to the start of the tick that contains the run's start instant. With `NotModified`, the validators stay and `checked` moves.
-- A failed or malformed source keeps its whole entry, `checked` included.
+- A failed or malformed source keeps its whole entry, `checked` included (except a rate-limited one, 0012).
 - A source that is configured but not selected keeps its entry; entries of sources no longer configured are dropped, as before.
 - Write order and "write only if changed" are unchanged. The markers file now changes at most once per tick for a given source.
 

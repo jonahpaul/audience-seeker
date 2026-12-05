@@ -21,6 +21,7 @@ export type ErrorClass =
   | 'network'
   | 'timeout'
   | 'http_client_error'
+  | 'rate_limited'
   | 'http_server_error'
   | 'malformed'
   | 'too_large'
@@ -58,6 +59,7 @@ const ERROR_CLASSES: ReadonlyArray<ErrorClass> = [
   'network',
   'timeout',
   'http_client_error',
+  'rate_limited',
   'http_server_error',
   'malformed',
   'too_large',

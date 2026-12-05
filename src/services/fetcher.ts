@@ -27,6 +27,7 @@ export interface FetchFailure {
     | 'network'
     | 'timeout'
     | 'http_client_error'
+    | 'rate_limited' // a final 429 (docs/decisions/0012)
     | 'http_server_error'
     | 'too_large';
 }

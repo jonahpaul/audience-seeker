@@ -36,9 +36,8 @@ Findings from reviews that do not affect the first working collector and are def
 
 - **The nesting scan's count of `svg`/`math` contexts is not compared with the parser in a committed test** (`src/adapters/page.ts`, `tests/property/page.property.test.ts`; review of 0011). The parser keeps that count private, so only tree depth is compared. Before upgrading `cheerio` or its HTML parser, compare both counts by hand (reading the parser's private field) on seeded random documents, as was done once when the scan was written.
 
-- **A refused request cannot be told from a rate limit in the public log** (`src/layers/fetcher-live.ts`, `src/services/logger.ts`; first run with listing and page sources, 2026-12-05). Every status from 400 to 499 is logged as `http_client_error`. Two sources that answer normally from another network were refused from the scheduled job, and the log cannot say whether that was a rate limit that will pass or a standing refusal. Direction: a separate error class for status 429, which is not private, and no retry of that source until its next cadence slot.
 - **One oversized entry fails a whole listing** (`src/layers/fetcher-live.ts`, `src/pipeline/run.ts`; same run). A JSON listing had one page of 2.9 MB at 50 entries per page, over the 2 MB response limit, because a few entries are very large. The source fails with `too_large` on every run and no smaller page size avoids it. Direction: decide whether a per-source response limit belongs in configuration, with a tested upper bound.
-- **A failing source is still requested on every run** (already listed above) matters more for a source that refuses the job: it is asked again every 30 minutes. Until that is fixed, a refused source is set to `candidate` by hand.
+- **A failing source is still requested on every run** (already listed above) matters more for a source that refuses the job: it is asked again every 30 minutes. Since 0012 a source that answers 429 waits for its next slot; any other refused source is still set to `candidate` by hand.
 
 ## Workflows
 

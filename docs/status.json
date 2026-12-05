@@ -104,7 +104,13 @@
         "tests/unit/page.extra.test.ts",
         "tests/unit/config.page-mapping.test.ts",
         "tests/integration/run.page.test.ts",
-        "tests/property/page.property.test.ts"
+        "tests/property/page.property.test.ts",
+        "docs/decisions/0012-rate-limit-class.md",
+        "tests/unit/fetcher-live.rate-limit.test.ts",
+        "tests/unit/logger.rate-limit.test.ts",
+        "tests/integration/run.rate-limit.test.ts",
+        "tests/integration/run.rate-limit.extra.test.ts",
+        "tests/property/logger.rate-limit.extra.test.ts"
       ]
     },
     {
@@ -196,7 +202,12 @@
       "id": "C08",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/integration/run.test.ts", "tests/unit/feed.parse.test.ts"]
+      "evidence": [
+        "tests/integration/run.rate-limit.test.ts",
+        "tests/integration/run.test.ts",
+        "tests/unit/feed.parse.test.ts",
+        "tests/unit/fetcher-live.rate-limit.test.ts"
+      ]
     },
     {
       "id": "C09",
@@ -256,7 +267,9 @@
       "evidence": [
         "tests/integration/run.test.ts",
         "tests/property/logger.property.test.ts",
+        "tests/property/logger.rate-limit.extra.test.ts",
         "tests/unit/logger.format.test.ts",
+        "tests/unit/logger.rate-limit.test.ts",
         "tests/unit/logger.sink.test.ts"
       ]
     },
@@ -265,14 +278,16 @@
       "phase": 1,
       "status": "in_progress",
       "evidence": [
+        "docs/decisions/0009-catch-up-for-due-sources.md",
+        "tests/integration/run.catch-up.test.ts",
+        "tests/integration/run.rate-limit.extra.test.ts",
+        "tests/integration/run.rate-limit.test.ts",
         "tests/integration/run.test.ts",
         "tests/property/config.property.test.ts",
+        "tests/unit/config.due.test.ts",
         "tests/unit/config.lifecycle.extra.test.ts",
         "tests/unit/config.lifecycle.test.ts",
-        "docs/decisions/0009-catch-up-for-due-sources.md",
-        "tests/unit/config.due.test.ts",
-        "tests/unit/markers.checked.test.ts",
-        "tests/integration/run.catch-up.test.ts"
+        "tests/unit/markers.checked.test.ts"
       ]
     },
     {

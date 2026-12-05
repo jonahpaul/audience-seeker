@@ -31,6 +31,7 @@ export type FetchErrorClass =
   | 'network'
   | 'timeout'
   | 'http_client_error'
+  | 'rate_limited'
   | 'http_server_error'
   | 'too_large';
 
@@ -49,6 +50,7 @@ export const FETCH_ERROR_CLASSES: ReadonlyArray<FetchErrorClass> = [
   'network',
   'timeout',
   'http_client_error',
+  'rate_limited',
   'http_server_error',
   'too_large',
 ];
@@ -143,8 +145,8 @@ export function collectingSink() {
   return { lines, layer };
 }
 
-// The allow-list of docs/decisions/0002, written out again so the check is independent of the
-// logger. Each event maps to its required and optional fields.
+// The allow-list of docs/decisions/0002 (with `rate_limited` since 0012), written out again so
+// the check is independent of the logger. Each event maps to its required and optional fields.
 interface EventFields {
   readonly required: ReadonlyArray<string>;
   readonly optional: ReadonlyArray<string>;
@@ -166,6 +168,7 @@ const ERROR_CLASSES = new Set([
   'network',
   'timeout',
   'http_client_error',
+  'rate_limited',
   'http_server_error',
   'malformed',
   'too_large',

@@ -149,7 +149,7 @@ describe('answers by status (criterion 14)', () => {
     [403, 'http_client_error'],
     [404, 'http_client_error'],
     [410, 'http_client_error'],
-    [429, 'http_client_error'],
+    // 429 is rate_limited since docs/decisions/0012: tests/unit/fetcher-live.rate-limit.test.ts.
     [500, 'http_server_error'],
     [502, 'http_server_error'],
     [503, 'http_server_error'],
