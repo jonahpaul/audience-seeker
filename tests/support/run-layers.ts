@@ -1,0 +1,230 @@
+// Test layers for the collection run (docs/decisions/0006, "Services"): a fetcher that answers
+// from a map of address to response or failure and records every request, an in-memory store
+// that records its writes in order and can be told to fail a read or a write, and a log sink
+// that collects lines. Nothing here touches the network, the file system or the real clock.
+//
+// The shapes below repeat the note's declarations, so these helpers keep their types while the
+// service modules are missing; the layers are checked against the real services once they exist.
+import { Effect, Layer } from 'effect';
+
+import { Fetcher } from '../../src/services/fetcher.js';
+import { LogSink } from '../../src/services/logger.js';
+import { Store } from '../../src/services/store.js';
+import { isRecord } from './config-checks.js';
+
+export interface FetchRequestShape {
+  readonly url: string;
+  readonly etag: string | null;
+  readonly lastModified: string | null;
+}
+
+export type FetchResponseShape =
+  | {
+      readonly _tag: 'Fetched';
+      readonly body: string;
+      readonly etag: string | null;
+      readonly lastModified: string | null;
+    }
+  | { readonly _tag: 'NotModified' };
+
+export type FetchErrorClass =
+  | 'network'
+  | 'timeout'
+  | 'http_client_error'
+  | 'http_server_error'
+  | 'too_large';
+
+export interface FetchFailureShape {
+  readonly _tag: 'FetchFailure';
+  readonly errorClass: FetchErrorClass;
+}
+
+export interface StoreFailureShape {
+  readonly _tag: 'StoreFailure';
+}
+
+export type FetchAnswer = FetchResponseShape | FetchFailureShape;
+
+export const FETCH_ERROR_CLASSES: ReadonlyArray<FetchErrorClass> = [
+  'network',
+  'timeout',
+  'http_client_error',
+  'http_server_error',
+  'too_large',
+];
+
+export const fetched = (
+  body: string,
+  etag: string | null = null,
+  lastModified: string | null = null,
+): FetchResponseShape => ({ _tag: 'Fetched', body, etag, lastModified });
+
+export const NOT_MODIFIED: FetchResponseShape = { _tag: 'NotModified' };
+
+export const fetchFailure = (errorClass: FetchErrorClass): FetchFailureShape => ({
+  _tag: 'FetchFailure',
+  errorClass,
+});
+
+/**
+ * A fetcher that answers from `answers`, looked up by the exact address. An address that is
+ * not in the map fails with `network`. The map is read on every call, so a test may change it
+ * between runs. Every request is recorded, in order, as a plain copy.
+ */
+export function testFetcher(answers: Map<string, FetchAnswer> = new Map()) {
+  const requests: Array<FetchRequestShape> = [];
+  const answer = (request: FetchRequestShape): FetchEffect => {
+    requests.push({ url: request.url, etag: request.etag, lastModified: request.lastModified });
+    const found = answers.get(request.url);
+    if (found === undefined) return Effect.fail(fetchFailure('network'));
+    if (found._tag === 'FetchFailure') return Effect.fail(found);
+    return Effect.succeed(found);
+  };
+  const fetch = (request: FetchRequestShape): FetchEffect => {
+    return Effect.suspend(() => answer(request));
+  };
+  const layer = Layer.succeed(Fetcher, { fetch });
+  return { answers, requests, layer };
+}
+
+type FetchEffect = Effect.Effect<FetchResponseShape, FetchFailureShape>;
+type StoreEffect<A> = Effect.Effect<A, StoreFailureShape>;
+
+export interface WriteRecord {
+  readonly path: string;
+  readonly text: string;
+}
+
+/**
+ * A store over a Map of relative path to text. Successful writes are recorded in order; a write
+ * to a path in `failWrites` (or a read of a path in `failReads`) fails with a StoreFailure and
+ * leaves the map unchanged, as an atomic write would.
+ */
+export function memoryStore(initial: Iterable<readonly [string, string]> = []) {
+  const files = new Map<string, string>(initial);
+  const writes: Array<WriteRecord> = [];
+  const failedWrites: Array<string> = [];
+  const failWrites = new Set<string>();
+  const failReads = new Set<string>();
+  const failure: StoreFailureShape = { _tag: 'StoreFailure' };
+  const readNow = (path: string): StoreEffect<string | null> => {
+    if (failReads.has(path)) return Effect.fail(failure);
+    return Effect.succeed(files.get(path) ?? null);
+  };
+  const writeNow = (path: string, text: string): StoreEffect<void> => {
+    if (failWrites.has(path)) {
+      failedWrites.push(path);
+      return Effect.fail(failure);
+    }
+    files.set(path, text);
+    writes.push({ path, text });
+    return Effect.void;
+  };
+  const read = (path: string): StoreEffect<string | null> => {
+    return Effect.suspend(() => readNow(path));
+  };
+  const write = (path: string, text: string): StoreEffect<void> => {
+    return Effect.suspend(() => writeNow(path, text));
+  };
+  const layer = Layer.succeed(Store, { read, write });
+  return { files, writes, failedWrites, failWrites, failReads, layer };
+}
+
+/** A log sink that keeps every line in memory. */
+export function collectingSink() {
+  const lines: Array<string> = [];
+  const layer = Layer.succeed(LogSink, {
+    write: (line: string) => {
+      return Effect.sync(() => {
+        lines.push(line);
+      });
+    },
+  });
+  return { lines, layer };
+}
+
+// The allow-list of docs/decisions/0002, written out again so the check is independent of the
+// logger. Each event maps to its required and optional fields.
+interface EventFields {
+  readonly required: ReadonlyArray<string>;
+  readonly optional: ReadonlyArray<string>;
+}
+
+const EVENT_FIELDS: Readonly<Record<string, EventFields>> = {
+  run_started: { required: [], optional: ['sources'] },
+  source_failed: { required: ['source', 'adapter', 'error_class'], optional: ['duration_ms'] },
+  run_finished: {
+    required: [],
+    optional: ['sources', 'failed', 'items', 'matched', 'stored', 'duration_ms'],
+  },
+  log_rejected: { required: [], optional: [] },
+};
+
+const COUNT_FIELDS = new Set(['sources', 'items', 'matched', 'stored', 'failed', 'duration_ms']);
+const ADAPTERS = new Set(['json-api', 'feed']);
+const ERROR_CLASSES = new Set([
+  'network',
+  'timeout',
+  'http_client_error',
+  'http_server_error',
+  'malformed',
+  'too_large',
+  'config',
+  'storage',
+  'internal',
+]);
+const SOURCE_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Why a log line breaks the allow-list, or null when it keeps to it. */
+export const allowListViolation = (line: string): string | null => {
+  if (line.includes('\n') || line.includes('\r')) return 'the line holds a line break';
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return 'the line is not JSON';
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return 'the line is not a JSON object';
+  }
+  const fields = new Map<string, unknown>(Object.entries(parsed));
+  const event = fields.get('event');
+  if (typeof event !== 'string') return 'the line has no event';
+  const allowed = EVENT_FIELDS[event];
+  if (allowed === undefined) return 'the event is not allow-listed';
+  for (const key of allowed.required) {
+    if (!fields.has(key)) return 'a required field is missing';
+  }
+  for (const [key, value] of fields) {
+    if (key === 'event') continue;
+    if (!allowed.required.includes(key) && !allowed.optional.includes(key)) {
+      return 'a field is not allowed on this event';
+    }
+    if (COUNT_FIELDS.has(key)) {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+        return 'a count is not a non-negative integer';
+      }
+    } else if (key === 'source') {
+      if (typeof value !== 'string' || value.length < 2 || value.length > 32) return 'bad source';
+      if (!SOURCE_ID.test(value)) return 'bad source';
+    } else if (key === 'adapter') {
+      if (typeof value !== 'string' || !ADAPTERS.has(value)) return 'bad adapter';
+    } else if (key === 'error_class') {
+      if (typeof value !== 'string' || !ERROR_CLASSES.has(value)) return 'bad error class';
+    }
+  }
+  return null;
+};
+
+/** The parsed lines whose event is `event`. Assumes the lines are JSON objects. */
+export const linesOf = (
+  lines: ReadonlyArray<string>,
+  event: string,
+): ReadonlyArray<Readonly<Record<string, unknown>>> => {
+  const out: Array<Readonly<Record<string, unknown>>> = [];
+  for (const line of lines) {
+    const value: unknown = JSON.parse(line);
+    if (isRecord(value) && value['event'] === event) out.push(value);
+  }
+  return out;
+};

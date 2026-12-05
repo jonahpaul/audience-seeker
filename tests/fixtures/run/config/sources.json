@@ -1,0 +1,26 @@
+{
+  "tick_minutes": 30,
+  "time_zone": "Etc/GMT-10",
+  "sources": [
+    {
+      "id": "src-news",
+      "status": "active",
+      "adapter": "feed",
+      "url": "https://ledger.harborvale.example/feed.xml",
+      "cadence_minutes": 30,
+      "authority": "major_news",
+      "role_titles_apply": false
+    },
+    {
+      "id": "src-bulletin",
+      "status": "active",
+      "adapter": "feed",
+      "url": "https://bulletin.saltmarsh.example/atom.xml",
+      "cadence_minutes": 60,
+      "authority": "secondary",
+      "role_titles_apply": false,
+      "active_from": "2026-03-01",
+      "active_until": "2026-12-31"
+    }
+  ]
+}

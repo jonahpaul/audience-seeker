@@ -1,0 +1,18 @@
+{
+  "evidence": [
+    {
+      "authority": "major_news",
+      "content_hash": "632f5d2eb35335c6c6d2d0edf97c28c25842092a372c2af32d95450466992c4b",
+      "excerpt": "Mara Quill to open the Lantern Hall garden The garden opens on Sunday. Mara Quill will plant the first rose.",
+      "first_seen": "2026-03-15",
+      "id": "ev-58eb7d89bace6253e3270341",
+      "item_key": "tag:ledger.harborvale.example,2026:5101",
+      "match": "name",
+      "published_at": "2026-03-14T09:15:00.000Z",
+      "source": "src-news",
+      "title": "Mara Quill to open the Lantern Hall garden",
+      "url": "https://ledger.harborvale.example/2026/03/lantern-garden"
+    }
+  ],
+  "version": 1
+}

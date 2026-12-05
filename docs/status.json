@@ -29,7 +29,12 @@
       "id": 5,
       "phase": 1,
       "name": "Minimum contracts",
-      "status": "in_progress"
+      "status": "done",
+      "evidence": [
+        "docs/decisions/0001-configuration-and-source-lifecycle.md",
+        "docs/decisions/0006-feed-adapter-and-pipeline.md",
+        "tests/integration/run.test.ts"
+      ]
     },
     {
       "id": 6,
@@ -162,13 +167,17 @@
       "id": "C08",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/unit/feed.parse.test.ts"]
+      "evidence": ["tests/integration/run.test.ts", "tests/unit/feed.parse.test.ts"]
     },
     {
       "id": "C09",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/unit/records.merge.test.ts", "tests/unit/health.test.ts"]
+      "evidence": [
+        "tests/integration/run.test.ts",
+        "tests/unit/health.test.ts",
+        "tests/unit/records.merge.test.ts"
+      ]
     },
     {
       "id": "C10",
@@ -179,8 +188,8 @@
     {
       "id": "C11",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/integration/run.test.ts"]
     },
     {
       "id": "C12",
@@ -196,14 +205,14 @@
     {
       "id": "C13",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/integration/run.test.ts"]
     },
     {
       "id": "C14",
       "phase": 1,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/integration/run.test.ts"]
     },
     {
       "id": "C15",
@@ -216,9 +225,10 @@
       "phase": 1,
       "status": "in_progress",
       "evidence": [
+        "tests/integration/run.test.ts",
+        "tests/property/logger.property.test.ts",
         "tests/unit/logger.format.test.ts",
-        "tests/unit/logger.sink.test.ts",
-        "tests/property/logger.property.test.ts"
+        "tests/unit/logger.sink.test.ts"
       ]
     },
     {
@@ -226,9 +236,10 @@
       "phase": 1,
       "status": "in_progress",
       "evidence": [
-        "tests/unit/config.lifecycle.test.ts",
+        "tests/integration/run.test.ts",
+        "tests/property/config.property.test.ts",
         "tests/unit/config.lifecycle.extra.test.ts",
-        "tests/property/config.property.test.ts"
+        "tests/unit/config.lifecycle.test.ts"
       ]
     },
     {

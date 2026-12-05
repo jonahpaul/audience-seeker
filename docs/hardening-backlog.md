@@ -17,3 +17,6 @@ Findings from reviews that do not affect the first working collector and are def
 - **Block elements beyond the listed ones** (0006): `caption`, `tbody`, `nav` and others are treated as inline, so text on each side is joined without a space.
 - **Linear-time tests for the feed adapter fail slowly** (`tests/unit/feed.extra.test.ts`; review of 0006). They use a million spaces, so a quadratic regression would take minutes to report. Size them so a regression fails within seconds.
 - **Atom `content` with a media type** (0006): a `type` such as `text/html` is read as literal text, so its tags stay in the stored text.
+- **`latest_digest` can name a digest that was never written** (`src/pipeline/run.ts`; 0006). State is written before the digest, so a failed digest write followed by a run on a later day leaves the dashboard's digest link pointing at a missing file.
+- **The network block covers `fetch`, `node:http` and `node:https` only** (`tests/support/block-network.ts`; 0006). `net`, `tls` and `WebSocket` are not blocked, and a worker thread started by a test gets an unblocked `fetch`.
+- **No test for a planted `.tmp` symbolic link in `StoreLive`** (0006). The behavior was checked by hand: the link is removed, not followed.

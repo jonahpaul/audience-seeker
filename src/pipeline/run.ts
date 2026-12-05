@@ -1,0 +1,390 @@
+// One collection run (docs/decisions/0006, "The run"; contracts C08, C09, C11, C13, C14, C16,
+// C17).
+//
+// Reads the configuration and the stored state, fetches the sources that are due one at a
+// time, keeps the items that mention the subject, and writes the new state, the day's digest
+// and the dashboard. Every rule lives in the domain and notify modules; this file only puts
+// them in order.
+//
+// What it guards against:
+// - Stored state is never replaced by empty state: configuration and state are read and
+//   decoded before any request, and a file that exists but does not decode ends the run.
+// - One source never stops the others: a fetch failure, a malformed answer or a defect in its
+//   processing is that source's outcome, and the run goes on.
+// - A file is written only when its text changes, state first, then the digest, then the
+//   dashboard; a failed write ends the run and leaves earlier files as written.
+// - Only the logger prints, and only counts, source ids, adapter types and error classes. A
+//   RunFailure is a class alone. Nothing configured or fetched reaches either.
+import { Clock, Effect, Result } from 'effect';
+
+import { parseFeed } from '../adapters/feed.js';
+import {
+  decodeSourcesConfig,
+  selectSources,
+  type Source,
+  type SourceId,
+  type SourcesConfig,
+} from '../domain/config.js';
+import { localDate } from '../domain/dates.js';
+import {
+  decodeHealthFile,
+  encodeHealthFile,
+  type RunOutcome,
+  type SourceHealth,
+  updateHealth,
+} from '../domain/health.js';
+import {
+  decodeMarkersFile,
+  EMPTY_MARKERS,
+  encodeMarkersFile,
+  type Markers,
+  type SourceMarkers,
+} from '../domain/markers.js';
+import {
+  decodeEvidenceFile,
+  encodeEvidenceFile,
+  type Evidence,
+  makeEvidence,
+  mergeEvidence,
+} from '../domain/records.js';
+import { decodeSubjectConfig, type SubjectConfig } from '../domain/subject.js';
+import { renderDashboard } from '../notify/dashboard.js';
+import { renderDigest } from '../notify/digest.js';
+import { type FetchFailure, Fetcher } from '../services/fetcher.js';
+import { type ErrorClass, log, LogSink } from '../services/logger.js';
+import { Store } from '../services/store.js';
+
+export interface RunSummary {
+  readonly sources: number; // selected for this tick
+  readonly failed: number;
+  readonly items: number; // parsed
+  readonly matched: number; // mentioned the subject
+  readonly stored: number; // added or changed
+}
+
+export interface RunFailure {
+  readonly _tag: 'RunFailure';
+  readonly errorClass: 'config' | 'storage' | 'internal';
+}
+
+const SOURCES_PATH = 'config/sources.json';
+const SUBJECT_PATH = 'config/subject.json';
+const EVIDENCE_PATH = 'state/evidence.json';
+const HEALTH_PATH = 'state/health.json';
+const MARKERS_PATH = 'state/markers.json';
+const README_PATH = 'README.md';
+const digestPath = (today: string): string => `digest/${today}.md`;
+
+const runFailure = (errorClass: RunFailure['errorClass']): RunFailure => ({
+  _tag: 'RunFailure',
+  errorClass,
+});
+
+type StoreService = (typeof Store)['Service'];
+type FetcherService = (typeof Fetcher)['Service'];
+
+// ---------------------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------------------
+
+const NOT_JSON = Symbol('not JSON');
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return NOT_JSON; // the parser's message may quote the text, so it is not kept
+  }
+};
+
+const readText = (store: StoreService, path: string): Effect.Effect<string | null, RunFailure> =>
+  store.read(path).pipe(Effect.mapError(() => runFailure('storage')));
+
+/** A configuration file: missing, not JSON or not valid is `config`. */
+const readConfig = <A>(
+  store: StoreService,
+  path: string,
+  decode: (input: unknown) => Result.Result<A, unknown>,
+): Effect.Effect<A, RunFailure> =>
+  Effect.gen(function* () {
+    const text = yield* readText(store, path);
+    if (text === null) return yield* Effect.fail(runFailure('config'));
+    const parsed = parseJson(text);
+    if (parsed === NOT_JSON) return yield* Effect.fail(runFailure('config'));
+    const decoded = decode(parsed);
+    if (Result.isFailure(decoded)) return yield* Effect.fail(runFailure('config'));
+    return decoded.success;
+  });
+
+interface StateFile<A> {
+  readonly text: string | null; // as read, to compare with the new text
+  readonly value: A;
+}
+
+/** A state file: missing is `empty`; present but empty, not JSON or not valid is `storage`. */
+const readState = <A>(
+  store: StoreService,
+  path: string,
+  decode: (input: unknown) => Result.Result<A, unknown>,
+  empty: A,
+): Effect.Effect<StateFile<A>, RunFailure> =>
+  Effect.gen(function* () {
+    const text = yield* readText(store, path);
+    if (text === null) return { text, value: empty };
+    const parsed = parseJson(text);
+    if (parsed === NOT_JSON) return yield* Effect.fail(runFailure('storage'));
+    const decoded = decode(parsed);
+    if (Result.isFailure(decoded)) return yield* Effect.fail(runFailure('storage'));
+    return { text, value: decoded.success };
+  });
+
+// ---------------------------------------------------------------------------------------
+// One source
+// ---------------------------------------------------------------------------------------
+
+interface NewMarkers {
+  readonly etag: string | null;
+  readonly lastModified: string | null;
+}
+
+interface SourceResult {
+  readonly outcome: RunOutcome;
+  readonly errorClass: ErrorClass | null; // set when the outcome is not 'ok'
+  readonly items: number;
+  readonly records: ReadonlyArray<Evidence>;
+  readonly markers: NewMarkers | null; // null: the stored markers stay as they are
+}
+
+const failedWith = (errorClass: ErrorClass): SourceResult => ({
+  outcome: errorClass === 'malformed' ? 'malformed' : 'failed',
+  errorClass,
+  items: 0,
+  records: [],
+  markers: null,
+});
+
+const FETCH_CLASSES: ReadonlyArray<FetchFailure['errorClass']> = [
+  'network',
+  'timeout',
+  'http_client_error',
+  'http_server_error',
+  'too_large',
+];
+
+/** The class of a fetch failure; anything a fetcher should not have given is `internal`. */
+const fetchClassOf = (failure: FetchFailure): ErrorClass =>
+  FETCH_CLASSES.find((errorClass) => errorClass === failure.errorClass) ?? 'internal';
+
+interface SourceContext {
+  readonly fetcher: FetcherService;
+  readonly config: SourcesConfig;
+  readonly subject: SubjectConfig;
+  readonly today: string;
+  readonly stored: SourceMarkers | undefined;
+}
+
+const processFeed = (source: Source, context: SourceContext): Effect.Effect<SourceResult> =>
+  Effect.gen(function* () {
+    const answer = yield* Effect.result(
+      context.fetcher.fetch({
+        url: source.url,
+        etag: context.stored?.etag ?? null,
+        lastModified: context.stored?.lastModified ?? null,
+      }),
+    );
+    if (Result.isFailure(answer)) return failedWith(fetchClassOf(answer.failure));
+    const response = answer.success;
+    if (response._tag === 'NotModified') {
+      return { outcome: 'ok', errorClass: null, items: 0, records: [], markers: null };
+    }
+    const parsed = parseFeed(response.body);
+    // A malformed answer keeps the stored markers, even when it carries new ones.
+    if (Result.isFailure(parsed)) return failedWith('malformed');
+    const records: Array<Evidence> = [];
+    for (const item of parsed.success) {
+      const record = makeEvidence({
+        item,
+        source,
+        subject: context.subject,
+        timeZone: context.config.timeZone,
+        today: context.today,
+      });
+      if (record !== null) records.push(record);
+    }
+    return {
+      outcome: 'ok',
+      errorClass: null,
+      items: parsed.success.length,
+      records,
+      markers: { etag: response.etag, lastModified: response.lastModified },
+    };
+  });
+
+/** One source's result. Never fails: a defect in its processing is its own `internal`. */
+const processSource = (source: Source, context: SourceContext): Effect.Effect<SourceResult> => {
+  // The JSON-API adapter does not exist yet (docs/decisions/0006, step 4).
+  const work =
+    source.adapter === 'feed'
+      ? processFeed(source, context)
+      : Effect.succeed(failedWith('internal'));
+  // The defect itself may hold fetched or configured text, so it is dropped unread.
+  return work.pipe(Effect.catchDefect(() => Effect.succeed(failedWith('internal'))));
+};
+
+// ---------------------------------------------------------------------------------------
+// The run
+// ---------------------------------------------------------------------------------------
+
+/** The markers of configured sources only, with this run's answers applied. */
+const nextMarkers = (
+  stored: Markers,
+  config: SourcesConfig,
+  updates: ReadonlyArray<readonly [SourceId, NewMarkers]>,
+  latestDigest: string | null,
+): Markers => {
+  const configured = new Set<string>(config.sources.map((source) => source.id));
+  const bySource = new Map<SourceId, SourceMarkers>();
+  for (const entry of stored.sources) {
+    if (configured.has(entry.source)) bySource.set(entry.source, entry);
+  }
+  for (const [source, markers] of updates) {
+    // An answer without validators leaves nothing to send next time.
+    if (markers.etag === null && markers.lastModified === null) bySource.delete(source);
+    else bySource.set(source, { source, ...markers });
+  }
+  // encodeMarkersFile sorts by source, so the Map's order never reaches the file.
+  return { latestDigest, sources: [...bySource.values()] };
+};
+
+const safeDuration = (millis: number): number =>
+  Number.isSafeInteger(millis) && millis > 0 ? Math.min(millis, 1_000_000_000) : 0;
+
+const collect: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> = Effect.gen(
+  function* () {
+    const startedAt = yield* Clock.currentTimeMillis;
+    yield* log({ event: 'run_started' });
+    const store = yield* Store;
+    const fetcher = yield* Fetcher;
+
+    // 1. Configuration.
+    const config = yield* readConfig(store, SOURCES_PATH, decodeSourcesConfig);
+    const subject = yield* readConfig(store, SUBJECT_PATH, decodeSubjectConfig);
+
+    // 2. Stored state, before any request.
+    const evidenceFile = yield* readState(store, EVIDENCE_PATH, decodeEvidenceFile, []);
+    const healthFile = yield* readState<ReadonlyArray<SourceHealth>>(
+      store,
+      HEALTH_PATH,
+      decodeHealthFile,
+      [],
+    );
+    const markersFile = yield* readState(store, MARKERS_PATH, decodeMarkersFile, EMPTY_MARKERS);
+
+    // 3. The date, and the outputs it names.
+    const today = localDate(startedAt, config.timeZone);
+    if (today === null) return yield* Effect.fail(runFailure('internal'));
+    const readmeText = yield* readText(store, README_PATH);
+    const digestText = yield* readText(store, digestPath(today));
+    const selected = selectSources(config, startedAt);
+
+    // 4. Each selected source, one at a time.
+    const storedMarkers = new Map<string, SourceMarkers>();
+    for (const entry of markersFile.value.sources) storedMarkers.set(entry.source, entry);
+    const incoming: Array<Evidence> = [];
+    const outcomes: Array<{ readonly source: SourceId; readonly outcome: RunOutcome }> = [];
+    const markerUpdates: Array<readonly [SourceId, NewMarkers]> = [];
+    let failed = 0;
+    let items = 0;
+    let matched = 0;
+    for (const source of selected) {
+      const result = yield* processSource(source, {
+        fetcher,
+        config,
+        subject,
+        today,
+        stored: storedMarkers.get(source.id),
+      });
+      outcomes.push({ source: source.id, outcome: result.outcome });
+      if (result.errorClass !== null) {
+        failed += 1;
+        yield* log({
+          event: 'source_failed',
+          source: source.id,
+          adapter: source.adapter,
+          error_class: result.errorClass,
+        });
+      }
+      items += result.items;
+      matched += result.records.length;
+      incoming.push(...result.records);
+      if (result.markers !== null) markerUpdates.push([source.id, result.markers]);
+    }
+
+    // 5. The new state.
+    const merged = mergeEvidence(evidenceFile.value, incoming);
+    const health = updateHealth({
+      stored: healthFile.value,
+      outcomes,
+      activeSources: config.sources
+        .filter((source) => source.status === 'active')
+        .map((source) => source.id),
+      today,
+    });
+
+    // 6. The digest and the dashboard.
+    const digest = renderDigest({ today, evidence: merged.evidence, health });
+    const latestDigest = digest === null ? markersFile.value.latestDigest : today;
+    const markers = nextMarkers(markersFile.value, config, markerUpdates, latestDigest);
+    const dashboard = renderDashboard({
+      today,
+      evidence: merged.evidence,
+      health,
+      latestDigest,
+    });
+
+    // 7. Each file whose text changed: the state files, then the digest, then README.md.
+    // Markers go last among the state files: a stored marker makes the next request
+    // conditional, so markers saved ahead of a failed evidence write would let the source
+    // answer "not modified" and its items would never be stored.
+    const writes: Array<readonly [path: string, next: string, previous: string | null]> = [
+      [EVIDENCE_PATH, encodeEvidenceFile(merged.evidence), evidenceFile.text],
+      [HEALTH_PATH, encodeHealthFile(health), healthFile.text],
+      [MARKERS_PATH, encodeMarkersFile(markers), markersFile.text],
+    ];
+    if (digest !== null) writes.push([digestPath(today), digest, digestText]);
+    writes.push([README_PATH, dashboard, readmeText]);
+    for (const [path, next, previous] of writes) {
+      if (next === previous) continue;
+      yield* store.write(path, next).pipe(Effect.mapError(() => runFailure('storage')));
+    }
+
+    // 8. The summary.
+    const summary: RunSummary = {
+      sources: selected.length,
+      failed,
+      items,
+      matched,
+      stored: merged.added.length + merged.changed.length,
+    };
+    const finishedAt = yield* Clock.currentTimeMillis;
+    yield* log({
+      event: 'run_finished',
+      sources: summary.sources,
+      failed: summary.failed,
+      items: summary.items,
+      matched: summary.matched,
+      stored: summary.stored,
+      duration_ms: safeDuration(finishedAt - startedAt),
+    });
+    return summary;
+  },
+);
+
+/**
+ * One collection run. Fails only with a RunFailure: `config` or `storage` before anything is
+ * fetched or written, `storage` when a write fails, and `internal` for a defect outside the
+ * processing of a single source, whose message is dropped unread.
+ */
+export const run: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> = collect.pipe(
+  Effect.catchDefect(() => Effect.fail(runFailure('internal'))),
+);

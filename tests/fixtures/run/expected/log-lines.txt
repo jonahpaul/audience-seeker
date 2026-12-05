@@ -1,0 +1,2 @@
+{"event":"run_started"}
+{"duration_ms":0,"event":"run_finished","failed":0,"items":3,"matched":1,"sources":2,"stored":1}

@@ -15,6 +15,7 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     exclude: ['node_modules/**', 'dist/**'],
+    setupFiles: ['tests/support/block-network.ts'],
     retry: 0,
     testTimeout: 5000,
     hookTimeout: 5000,

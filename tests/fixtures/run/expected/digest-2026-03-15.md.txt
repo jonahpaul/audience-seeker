@@ -1,0 +1,13 @@
+> Generated file. Hand edits are overwritten.
+
+# Digest for 2026-03-15
+
+## New records
+
+- **First seen 2026-03-15** · published 2026-03-14 09:15 UTC · major_news · name · ` src-news ` · [source](https://ledger.harborvale.example/2026/03/lantern-garden)
+  - Title: ` Mara Quill to open the Lantern Hall garden `
+  - Excerpt: ` Mara Quill to open the Lantern Hall garden The garden opens on Sunday. Mara Quill will plant the first rose. `
+
+## Source changes
+
+None.

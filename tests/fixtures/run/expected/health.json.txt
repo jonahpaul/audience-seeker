@@ -1,0 +1,15 @@
+{
+  "sources": [
+    {
+      "since": "2026-03-15",
+      "source": "src-bulletin",
+      "state": "ok"
+    },
+    {
+      "since": "2026-03-15",
+      "source": "src-news",
+      "state": "ok"
+    }
+  ],
+  "version": 1
+}

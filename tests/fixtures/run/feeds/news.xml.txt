@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented feed for the collection-run tests. Every name, place and address is made up. -->
+<rss version="2.0">
+  <channel>
+    <title>Harborvale Ledger</title>
+    <link>https://ledger.harborvale.example/</link>
+    <description>Invented local news for tests.</description>
+    <item>
+      <title>Mara Quill to open the Lantern Hall garden</title>
+      <link>https://ledger.harborvale.example/2026/03/lantern-garden</link>
+      <guid isPermaLink="false">tag:ledger.harborvale.example,2026:5101</guid>
+      <pubDate>Sat, 14 Mar 2026 09:15:00 GMT</pubDate>
+      <description>&lt;p&gt;The garden opens on Sunday. Mara Quill will plant the first rose.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Ferry timetable changes at Gull Point</title>
+      <link>https://ledger.harborvale.example/2026/03/ferry-timetable</link>
+      <guid isPermaLink="false">tag:ledger.harborvale.example,2026:5102</guid>
+      <pubDate>Sat, 14 Mar 2026 11:00:00 GMT</pubDate>
+      <description>Ferries leave the north quay every two hours from Brindlecombe.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,39 @@
+// The fetcher service (docs/decisions/0006, "Services"; contracts C08, C09).
+//
+// One GET of one address, with the source's stored markers. The production layer is in
+// src/layers/fetcher-live.ts; tests replace it with a layer that answers from a map. A failure
+// carries only its class: never the address, a status text or anything from the answer.
+import type { Effect } from 'effect';
+import { Context } from 'effect';
+
+export interface FetchRequest {
+  readonly url: string;
+  readonly etag: string | null;
+  readonly lastModified: string | null;
+}
+
+export type FetchResponse =
+  | {
+      readonly _tag: 'Fetched';
+      readonly body: string;
+      readonly etag: string | null;
+      readonly lastModified: string | null;
+    }
+  | { readonly _tag: 'NotModified' };
+
+export interface FetchFailure {
+  readonly _tag: 'FetchFailure';
+  readonly errorClass:
+    | 'network'
+    | 'timeout'
+    | 'http_client_error'
+    | 'http_server_error'
+    | 'too_large';
+}
+
+export class Fetcher extends Context.Service<
+  Fetcher,
+  {
+    readonly fetch: (request: FetchRequest) => Effect.Effect<FetchResponse, FetchFailure>;
+  }
+>()('services/Fetcher') {}
