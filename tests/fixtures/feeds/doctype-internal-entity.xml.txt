@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rss [
+  <!ENTITY who "Mara Quill">
+]>
+<rss version="2.0">
+  <channel>
+    <title>Harborvale Ledger</title>
+    <link>https://news.harborvale.example/</link>
+    <description>Invented local news for Harborvale.</description>
+    <item>
+      <guid>tag:news.harborvale.example,2026:4490</guid>
+      <link>https://news.harborvale.example/2026/03/entity</link>
+      <title>&who; visits Oakmere</title>
+      <description>A declared entity: &who;.</description>
+    </item>
+  </channel>
+</rss>

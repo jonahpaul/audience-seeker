@@ -11,3 +11,9 @@ Findings from reviews that do not affect the first working collector and are def
 
 - **Stored item keys are not held to the rules `makeEvidence` applies** (`src/domain/records.ts`; 0004). The state-file decoder accepts a key with an unpaired surrogate or with user info in a link. Nothing the collector writes has either; a hand-edited file could.
 - **Names in scripts written without spaces** (0003). A name directly followed by a letter of such a script is not found.
+- **Feeds that are not quite well-formed** (0006). The adapter rejects a feed with an undeclared named entity or a bare `&`. If a configured source does this, decide whether to read such feeds leniently.
+- **Other strict cases in the feed adapter** (0006): whitespace before the XML declaration, a control character, a reference without its semicolon, a prefixed root such as `atom:feed`, and nesting deeper than 100 levels are all rejected. Review against the configured sources once they run.
+- **Deeply nested HTML is slow to turn into text** (`src/adapters/feed.ts`; 0006). The HTML parser takes seconds on tens of thousands of nested elements. The 2 MB body limit bounds it; add a depth or time limit.
+- **Block elements beyond the listed ones** (0006): `caption`, `tbody`, `nav` and others are treated as inline, so text on each side is joined without a space.
+- **Linear-time tests for the feed adapter fail slowly** (`tests/unit/feed.extra.test.ts`; review of 0006). They use a million spaces, so a quadratic regression would take minutes to report. Size them so a regression fails within seconds.
+- **Atom `content` with a media type** (0006): a `type` such as `text/html` is read as literal text, so its tags stay in the stored text.

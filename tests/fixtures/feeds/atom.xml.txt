@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invented feed for tests. Every name, place and address in it is made up. -->
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <title>Saltmarsh County Bulletin</title>
+  <subtitle type="html">Invented notices &lt;em&gt;for tests&lt;/em&gt;</subtitle>
+  <link rel="self" href="https://bulletin.saltmarsh.example/atom.xml"/>
+  <link rel="alternate" type="text/html" href="https://bulletin.saltmarsh.example/"/>
+  <id>urn:uuid:7d1c0b4e-0000-4000-8000-00000000a001</id>
+  <updated>2026-03-14T12:00:00Z</updated>
+  <author><name>Bulletin Desk</name></author>
+
+  <entry>
+    <title type="html">Mara Quill opens &lt;em&gt;Lantern&lt;/em&gt; Hall &amp;amp; garden</title>
+    <link rel="self" href="https://bulletin.saltmarsh.example/api/entries/301"/>
+    <link rel="alternate" type="text/html" href="https://bulletin.saltmarsh.example/notices/lantern-hall"/>
+    <id>
+      tag:bulletin.saltmarsh.example,2026:301
+    </id>
+    <published>2026-03-13T18:30:00Z</published>
+    <updated>2026-03-14T08:00:00-08:00</updated>
+    <summary>Summary that must not be used.</summary>
+    <content type="html">&lt;p&gt;The hall reopens on &lt;b&gt;Friday&lt;/b&gt;.&lt;/p&gt;&lt;p&gt;Mara Quill will cut the ribbon.&lt;/p&gt;</content>
+  </entry>
+
+  <entry>
+    <title>Gull Point ferry &#8212; winter timetable</title>
+    <link href="https://bulletin.saltmarsh.example/notices/ferry-winter"/>
+    <id>tag:bulletin.saltmarsh.example,2026:302</id>
+    <updated>2026-03-14T09:00:00-08:00</updated>
+    <summary>Ferries leave the north quay every   two hours.</summary>
+  </entry>
+
+  <entry>
+    <title>Agenda: Thornbury council, 2 &lt; 3 items</title>
+    <link rel="enclosure" type="application/pdf" href="https://bulletin.saltmarsh.example/files/agenda.pdf"/>
+    <link href="https://bulletin.saltmarsh.example/notices/agenda"/>
+    <id>tag:bulletin.saltmarsh.example,2026:303</id>
+    <content type="xhtml">
+      <div xmlns="http://www.w3.org/1999/xhtml">
+        <p>Item one: Mara Qu<b>ill</b> on the harbor wall.</p><p>Item two: lighting.</p>
+        <ul><li>Oakmere</li><li>Gull Point</li></ul>
+      </div>
+    </content>
+  </entry>
+
+  <entry>
+    <title>Unlinked note about Mara Quill</title>
+    <updated>2026-03-15T10:00:00Z</updated>
+    <summary>No id and no link: this entry is skipped.</summary>
+  </entry>
+
+  <entry>
+    <link rel="alternate" href="https://bulletin.saltmarsh.example/notices/oakmere-market"/>
+    <published>2026-03-16T07:15:00.250+01:00</published>
+    <content type="html"></content>
+    <summary type="html">Oakmere market moves to &lt;i&gt;Saturday&lt;/i&gt;.</summary>
+  </entry>
+</feed>

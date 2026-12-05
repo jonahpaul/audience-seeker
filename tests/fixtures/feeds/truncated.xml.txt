@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Harborvale Ledger</title>
+    <link>https://news.harborvale.example/</link>
+    <description>Invented local news for Harborvale.</description>
+    <item>
+      <title>Mara Quill at the Lantern Hall</title>
+      <link>https://news.harborvale.example/2026/03/lantern-hall</link>
+      <guid>tag:news.harborvale.example,2026:4480</guid>
+      <description>Mara Quill will speak at the Lan

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/feed-style.xsl"?>
+<!-- Invented feed for tests. Every name, place and address in it is made up. -->
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Harborvale Ledger &#8212; Civic News</title>
+    <link>https://news.harborvale.example/</link>
+    <description>Invented local news for Harborvale.</description>
+    <language>en</language>
+    <atom:link href="https://news.harborvale.example/feed.xml" rel="self" type="application/rss+xml"/>
+    <lastBuildDate>Sat, 14 Mar 2026 12:00:00 GMT</lastBuildDate>
+    <image>
+      <url>https://news.harborvale.example/logo.png</url>
+      <title>Harborvale Ledger</title>
+      <link>https://news.harborvale.example/</link>
+    </image>
+
+    <item>
+      <title><![CDATA[Mara Quill & the <i>Harbor</i> Board]]></title>
+      <link>https://news.harborvale.example/2026/03/harbor-board</link>
+      <guid isPermaLink="false">
+        tag:news.harborvale.example,2026:4471
+      </guid>
+      <pubDate>Fri, 13 Mar 2026 18:30:00 GMT</pubDate>
+      <dc:creator>Tobin Reeve</dc:creator>
+      <description>Short teaser that must not be used.</description>
+      <content:encoded><![CDATA[<p>Mara Quill will speak at the Lantern Hall on Friday.</p><p>Doors open at <strong>six</strong>.</p><script>track("harbor-board")</script>]]></content:encoded>
+    </item>
+
+    <item>
+      <title>Budget hearing: Qu&lt;b&gt;ill&lt;/b&gt; &amp; Fenwick &#8211; &#x201C;open&#x201D; session</title>
+      <link>https://news.harborvale.example/2026/03/budget-hearing</link>
+      <pubDate>14 Mar 2026 10:30 -0800</pubDate>
+      <description>&lt;p&gt;The Saltmarsh Council met on Thursday.&lt;/p&gt;&lt;p&gt;Mara&lt;br/&gt;Quill asked about the &lt;a href="https://news.harborvale.example/pier"&gt;pier&lt;/a&gt;.&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Notice without an address</title>
+      <description>Mara Quill is mentioned here, but the entry has no key and no link.</description>
+      <pubDate>Sun, 15 Mar 2026 08:00:00 GMT</pubDate>
+    </item>
+
+    <item>
+      <guid isPermaLink="false"> 00731 </guid>
+      <content:encoded></content:encoded>
+      <description>Ferry timetable for Gull Point: caf&#233; stop &#x2014; moved   to
+        the north quay.</description>
+    </item>
+
+    <item>
+      <title>Mara Quill&apos;s &quot;listening tour&quot; reaches Thornbury</title>
+      <link>https://news.harborvale.example/2026/03/listening-tour?ref=feed&amp;page=2</link>
+      <guid>https://news.harborvale.example/?p=5120</guid>
+      <pubDate>Mon, 16 Mar 2026 07:15:00 PST</pubDate>
+      <description><![CDATA[<style>.notice { color: red; }</style><div>Stops in <em>Thornbury</em> and Oakmere.</div><noscript>Enable scripts to see the map.</noscript>]]></description>
+    </item>
+  </channel>
+</rss>

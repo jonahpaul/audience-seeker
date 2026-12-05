@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Oakmere Notices</title>
+  <link rel="self" href="https://notices.oakmere.example/atom.xml"/>
+  <id>tag:notices.oakmere.example,2026:feed</id>
+  <updated>2026-03-14T12:00:00Z</updated>
+</feed>

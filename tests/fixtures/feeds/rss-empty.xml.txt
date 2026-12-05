@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Thornbury Parish Notes</title>
+    <link>https://notes.thornbury.example/</link>
+    <description>No notices this week.</description>
+    <lastBuildDate>Sat, 14 Mar 2026 12:00:00 GMT</lastBuildDate>
+  </channel>
+</rss>

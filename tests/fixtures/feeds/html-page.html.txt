@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Harborvale Ledger - Page moved</title>
+    <link rel="alternate" type="application/rss+xml" href="https://news.harborvale.example/new-feed.xml">
+  </head>
+  <body>
+    <h1>This page has moved</h1>
+    <p>Our news feed now lives at a new address. Mara Quill coverage continues there.</p>
+    <ul>
+      <li><a href="https://news.harborvale.example/">Home</a></li>
+    </ul>
+  </body>
+</html>
