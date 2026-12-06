@@ -7,6 +7,7 @@
     "check:types": "tsc --noEmit",
     "check:secrets": "sh scripts/secret-scan.sh all",
     "verify": "node scripts/verify.mjs",
+    "test:browser": "vp test run --config tests/browser/vite.config.ts --reporter=verbose",
     "collect": "vpx --no-warnings src/main.ts",
     "hooks:enable": "vp hooks enable",
     "hooks:status": "vp hooks status"
@@ -14,7 +15,8 @@
   "dependencies": {
     "cheerio": "1.2.0",
     "effect": "4.2.0",
-    "fast-xml-parser": "5.12.1"
+    "fast-xml-parser": "5.12.1",
+    "playwright": "1.65.2"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",

@@ -1,6 +1,6 @@
 # Civic Events — Engineering and Verification Specification
 
-**Version:** 2.6 · **Date:** 2026-12-05 · **Status:** implementation handoff, revised after the product-plan audit
+**Version:** 2.7 · **Date:** 2026-12-05 · **Status:** implementation handoff, revised after the product-plan audit
 
 **Audience:** implementing coding agent, repository owner, and reviewers.
 
@@ -30,7 +30,7 @@ Normative language: MUST = required; SHOULD = default unless justified; MAY = op
 | Generative testing           | fast-check / Effect Arbitrary                                                                  | Use explicit seeds and bounded runs; replay counterexamples.                                                                                                                                                     |
 | Coverage                     | Matching Vitest V8 provider                                                                    | Diagnostic only; no blanket percentage gate.                                                                                                                                                                     |
 | Mutation testing             | StrykerJS Vitest runner                                                                        | Optional until compatibility proven; periodic only.                                                                                                                                                              |
-| Parsers                      | Cheerio; fast-xml-parser                                                                       | Use only as source requirements justify. Playwright is opt-in for permitted JS-rendered public sources.                                                                                                          |
+| Parsers                      | Cheerio; fast-xml-parser                                                                       | Use only as source requirements justify. Playwright (1.65.2, pinned) is used only by the rendered-page adapter, for public pages that a script builds after loading (decision 0013).                             |
 | Secret scanning              | Betterleaks, exact version pinned                                                              | A standalone binary, not an npm dependency. Run only through `scripts/secret-scan.sh` (§7.3).                                                                                                                    |
 | Free-text extraction         | chrono-node (dates); postal-mime (email)                                                       | Announcements arrive as prose and as email. Resolve relative or year-less dates against the item's publication date through the injected Clock, never the system clock. An unresolvable date stays unknown.      |
 | Execution / persistence      | GitHub Actions in the public code repository / canonical JSON in a separate private repository | No database service. Generated state never lives in the public repository, on any branch.                                                                                                                        |
@@ -57,6 +57,7 @@ No dependency upgrade is part of an unrelated bug fix. Update the stack in a ded
 .github/
   workflows/ci.yml
   workflows/collect.yml
+  workflows/collect-rendered.yml # the rendered-page adapter, four times a day
   workflows/extended.yml         # phase 2
   CODEOWNERS                     # optional; owner sets actual reviewer
 .vite-hooks/pre-commit
@@ -255,7 +256,7 @@ Do not use only algebraic properties: an implementation that returns an empty ar
 - Record property name, seed, shrink path, counterexample, library versions and commit SHA on failure. Use fast-check seed/path replay; add a minimized regression fixture when appropriate. Do not swallow counterexamples or use flaky retries to obtain a pass.
 - Use UTC for test environment (`TZ=UTC` in CI and test entrypoint), explicit locale where output depends on formatting, Effect TestClock or injected Clock, isolated temp directories and explicit sorting/tie-breaks. Test DST/date boundaries deliberately; don't rely on host timezone.
 - Default test suite MUST make no external network requests after installation. Use fixture-backed Effect HTTP service or a local in-process fake. Block accidental outbound HTTP at the boundary; add a test proving the guard works. A loopback server is acceptable if isolated and deterministic. Do not claim a global network sandbox unless one is actually installed and verified.
-- No test retries in the deterministic suite. Flakiness is a defect. Test concurrent behavior with controlled coordination, not timing assumptions. The public repository has no live tests; live checks run only in the collection workflow (see below), with credentials that PR validation never sees.
+- No test retries in the deterministic suite. Flakiness is a defect. Test concurrent behavior with controlled coordination, not timing assumptions. The public repository has no live tests; live checks run only in the collection workflow (see below), with credentials that PR validation never sees. Tests that need a real browser live in `tests/browser`, outside the default suite: `vp run test:browser` and a second CI job run them, against invented pages served from memory, with no network.
 - Live source data and execution logs are not an oracle. Write fixtures by hand with invented values and expected results; review fixture updates independently. Keep fixtures bounded.
 - Real-page samples kept to diagnose a format change stay in the private repository. When a real source changes format, reproduce the change in an invented fixture before fixing the adapter.
 - Live availability and format-drift checks are driven by the private configuration and run inside the collection workflow. The public repository contains no test that names a real source.
@@ -460,14 +461,14 @@ Pre-commit checks staged files, including the credential scan of the staged cont
 
 **Inventory.** These are all the credentials the system uses. Adding one requires updating this table.
 
-| Credential                                                  | Used by                                   | Stored in                                                       | Scope and limits                                                                                                                  |
-| ----------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy key for the private repository (SSH, read and write) | The clone and push steps of `collect.yml` | Actions environment secret, in an environment limited to `main` | One repository, Git operations only. A dedicated key pair; delete the local private half after upload                             |
-| Private repository name                                     | `collect.yml`                             | The same environment                                            | Not a credential, but stored as a secret so that it is masked in logs                                                             |
-| Notifier token, only if alerts open issues or send email    | The notify step of `collect.yml`          | The same environment                                            | Fine-grained token: the private repository only, Issues read and write only, with an expiry date. A deploy key cannot open issues |
-| Trigger token, only if the email Worker is built (§3.5)     | The Worker                                | Worker secret, set with `wrangler secret put`                   | Fine-grained token: the public repository only, Actions write only, with an expiry date                                           |
-| Claude API credential, only for the manual AI run (§3.6)    | A person's machine                        | Local sign-in or the shell environment                          | Never an Actions secret, never a file                                                                                             |
-| `GITHUB_TOKEN`                                              | CI                                        | Issued by GitHub for each run                                   | `contents: read`                                                                                                                  |
+| Credential                                                  | Used by                                                              | Stored in                                                       | Scope and limits                                                                                                                  |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy key for the private repository (SSH, read and write) | The clone and push steps of `collect.yml` and `collect-rendered.yml` | Actions environment secret, in an environment limited to `main` | One repository, Git operations only. A dedicated key pair; delete the local private half after upload                             |
+| Private repository name                                     | `collect.yml`                                                        | The same environment                                            | Not a credential, but stored as a secret so that it is masked in logs                                                             |
+| Notifier token, only if alerts open issues or send email    | The notify step of `collect.yml`                                     | The same environment                                            | Fine-grained token: the private repository only, Issues read and write only, with an expiry date. A deploy key cannot open issues |
+| Trigger token, only if the email Worker is built (§3.5)     | The Worker                                                           | Worker secret, set with `wrangler secret put`                   | Fine-grained token: the public repository only, Actions write only, with an expiry date                                           |
+| Claude API credential, only for the manual AI run (§3.6)    | A person's machine                                                   | Local sign-in or the shell environment                          | Never an Actions secret, never a file                                                                                             |
+| `GITHUB_TOKEN`                                              | CI                                                                   | Issued by GitHub for each run                                   | `contents: read`                                                                                                                  |
 
 No source needs a key today. If one ever does, configuration holds the name of an environment variable, not the value (C23).
 
@@ -772,7 +773,7 @@ The Betterleaks checksum is the one GitHub published for the 1.10.1 `linux_x64` 
 - Weekly (phase 4): run Stryker on changed or critical pure domain modules only after verifying its Vitest runner is compatible with the selected Vitest version. Store incremental cache only as an optimization, not as correctness evidence. Review surviving meaningful mutants, not a universal score.
 - `collect.yml`: separate from verification. It runs only from `main`, on a schedule (one tick every 30 minutes to start) or by manual start, never on pull requests.
   - It checks out the public code, then the private repository with the deploy key, and reads all configuration from the private checkout.
-  - One `concurrency` group serializes every run that writes state. Slow jobs, such as a browser-driven adapter, run as a separate job in the same group so they do not hold up feeds.
+  - One `concurrency` group serializes every run that writes state. The rendered-page adapter runs in its own workflow, `collect-rendered.yml`, four times a day, in the same group and environment and with the same step order for the key, so it never holds up feeds and the two never write at once. It sets `CIVIC_ADAPTERS: rendered-page`; the 30-minute job reads every other adapter.
   - It follows the logging rule in §3.4, the cache and artifact rule in §7.1 and the credential rules in §7.3, including the step order that keeps the deploy key away from dependency code.
   - Health failures do not indicate a code regression and must not look like successful empty data. They go to the private operational record and the digest.
   - It commits to the private repository only when meaningful content changed, then sends any alerts.

@@ -126,7 +126,13 @@
         "tests/integration/run.rendered.test.ts",
         "tests/integration/run.rendered.extra.test.ts",
         "tests/integration/run.selection.test.ts",
-        "tests/integration/main.adapters.test.ts"
+        "tests/integration/main.adapters.test.ts",
+        "tests/browser/renderer-live.browser.test.ts",
+        "tests/browser/renderer-boundaries.browser.test.ts",
+        "tests/unit/browser-launch.extra.test.ts",
+        "tests/unit/main.renderer.extra.test.ts",
+        "tests/tooling/renderer-imports.extra.test.ts",
+        "tests/tooling/workflows.rendered.test.ts"
       ]
     },
     {

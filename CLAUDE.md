@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The toolchain is bootstrapped and pinned (`docs/toolchain.md`) and phase 1 is being built. `docs/status.json` records which build steps and contracts are done, and `docs/decisions/` holds the agreed interface and acceptance criteria for each work item. The planning documents are:
 
-- `docs/engineering-spec.md`: the **engineering spec** (v2.6). It covers the stack, repository layout, verification rules, git and CI policy, and the build order (§11). It is written to be public.
+- `docs/engineering-spec.md`: the **engineering spec** (v2.7). It covers the stack, repository layout, verification rules, git and CI policy, and the build order (§11). It is written to be public.
 - The **private product and source plan**, in the `docs/` folder of the private repository. It says what to collect and why, and holds every subject-specific rule. If the spec and the plan disagree on _how_ to build something, the spec wins. The superseded alpha report beside it is not to be built from.
 
 **Public and private split.** This code repository is public and must stay neutral: no real person, organization, place, source address or statement of purpose in any tracked file, commit message, branch name, issue, pull request or log. The plan, all configuration and all collected data live in a separate private repository (spec §3.1), checked out in a sibling folder that `CIVIC_PRIVATE_DIR` points to. Never write that repository's name or path into a tracked file, and never copy subject-specific rules into this file.
@@ -15,7 +15,7 @@ Build in the phases of spec §11. Phase 1 is a thin collector: bootstrap and com
 
 ## Planned stack and commands
 
-The stack is Node 24 LTS (≥24.11.0, exact pin), TypeScript strict ESM, pnpm, Vite+ (`vp`, which wraps Oxlint, Oxfmt and Vitest), Effect 4 (Schema, Layers, Clock, typed errors), `@effect/vitest`, fast-check, Cheerio, fast-xml-parser, chrono-node and postal-mime. Secret scanning is Betterleaks (a pinned standalone binary), run only through `scripts/secret-scan.sh`. Don't add Biome, ESLint, Prettier or Husky. Don't mix Effect v3 and v4 APIs (`@effect/cli` is v3-only; use a minimal Node entry point). Never install `latest` in repeatable workflows; resolve and pin exact versions.
+The stack is Node 24 LTS (≥24.11.0, exact pin), TypeScript strict ESM, pnpm, Vite+ (`vp`, which wraps Oxlint, Oxfmt and Vitest), Effect 4 (Schema, Layers, Clock, typed errors), `@effect/vitest`, fast-check, Cheerio, fast-xml-parser, chrono-node and postal-mime, and Playwright (pinned) for the rendered-page adapter only. Secret scanning is Betterleaks (a pinned standalone binary), run only through `scripts/secret-scan.sh`. Don't add Biome, ESLint, Prettier or Husky. Don't mix Effect v3 and v4 APIs (`@effect/cli` is v3-only; use a minimal Node entry point). Never install `latest` in repeatable workflows; resolve and pin exact versions.
 
 The secret scan works today. It needs `betterleaks` on the PATH:
 
@@ -38,6 +38,7 @@ vp test run                           # default suite
 vp test run tests/unit/foo.test.ts    # single file, for the edit loop
 vp fmt                                # formatting is explicit; never auto-fix inside verify/hooks/CI
 vp run check:types                    # tsc --noEmit, the authoritative type gate
+vp run test:browser                   # the browser tier (tests/browser): needs `vp exec playwright install --only-shell chromium` once; no network
 vp hooks enable && vp hooks status    # install the .vite-hooks/ dispatcher per clone
 vp run collect                        # one real collection over $CIVIC_PRIVATE_DIR: live requests; CIVIC_DRY_RUN=1 still fetches but writes nothing; CIVIC_ADAPTERS=a,b reads only those adapters (unset: all except rendered-page)
 ```
@@ -72,7 +73,7 @@ Consequential means schema, identity, matching, scoring, persistence, error hand
 - `src/notify/`: renders the dashboard (a generated `README.md` in the private repository) and the daily digest; sends alerts behind a `Notifier` service.
 - `src/assist/`: the optional manual AI-assisted command. Nothing in the pipeline or adapters may import it.
 - `config/sources.example.json` holds invented values only.
-- `tests/{unit,property,contract,integration,fixtures,tooling}`. Fixtures use invented people, places and organizations. There are no live tests in the public repository.
+- `tests/{unit,property,contract,integration,fixtures,tooling}`, and `tests/browser` for the few tests that need a real browser (outside the default suite and the gate; CI runs them in a second job). Fixtures use invented people, places and organizations. There are no live tests in the public repository.
 
 ## Rules that cut across modules
 

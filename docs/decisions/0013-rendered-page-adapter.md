@@ -148,16 +148,30 @@ export interface Served {
 export interface RendererLiveOptions {
   /** Tests only: answer a request to the configured host from memory instead of the network. */
   readonly serve?: (url: URL) => Served | null;
+  /** Tests only: shorter limits. Production uses 30,000 ms, 45,000 ms and 2,000,000 characters. */
+  readonly limits?: {
+    readonly waitForMillis: number;
+    readonly totalMillis: number;
+    readonly maxChars: number;
+  };
 }
 export declare const RendererLive: (options?: RendererLiveOptions) => Layer.Layer<Renderer>;
 ```
 
-- **Dependency.** `playwright` 1.65.2, exact, as a runtime dependency. Only `src/layers/renderer-live.ts` imports it, and `src/main.ts` loads that module only when the selection contains `rendered-page`, so a run without rendered sources never loads it or starts a browser.
+- **Dependency.** `playwright` 1.65.2, exact, as a runtime dependency. Only `src/layers/renderer-live.ts` imports it. The live renderer is provided where the live fetcher is: in the part of `src/main.ts` that runs when the file is run directly, and only when the selection contains `rendered-page`, through a dynamic import. `program` and `programWith` never provide it, so no default test and no run without rendered sources loads the module or starts a browser.
 - **One render.** The browser starts on the first render of a run and is closed when the run ends. Each render gets a new context with downloads off, no permissions, service workers blocked and no stored state. The page's own requests are let through only when they are `https` to the configured host; everything else is aborted, including a web socket to another host. Then: go to the address, wait up to 30 seconds for `wait_for` to be attached, read the finished HTML. A main answer outside 200 to 299 is `network`. A `wait_for` that does not appear is `timeout`. HTML over 2,000,000 characters is `too_large`. Anything else is `internal`. The context is closed in every case, and the work can be interrupted by the run's 60-second limit. The renderer never clicks, types, scrolls or answers a dialog; a dialog is dismissed.
+- **No other host, below the page as well.** Request routing only sees what the page asks for through the browser's request path. Connections that go around it (a preconnect or DNS prefetch, a web socket opened in a worker, the download manager) are stopped lower down: the browser is started so that nothing resolves except the configured host on its configured port, and a browser is therefore started per configured host and port. (An exclusion by name alone was tried first and let another port of the same host through.) Peer-to-peer connections are switched off in every frame before any page script runs. The tests cover each of these.
+- **Added after the review of part B.**
+  - Redirects: the browser follows a redirect without asking the request routing. After the navigation the renderer therefore checks the final address and every hop before it; unless each is `https` on exactly the configured host and port, the render is `network`.
+  - Windows: the browser's own popup blocking is left on and new windows are blocked outright, so a page cannot open one. Peer-to-peer traffic that does not go through a proxy is also switched off in the browser itself, since a page had been able to reach it through a new window.
+  - Numbered addresses: a test with a listener on the local machine shows that an address written as a number is stopped as well, in served mode and with the live arguments.
+  - Sandbox: the browser's sandbox is switched on. The page's scripts run in the workflow step just before the one that holds the key, so they must not run unconfined. There is no fallback that turns it off.
+  - Waits: creating a context, closing one and closing a browser each have a time limit. When one runs out, that host's browser is dropped and the render is `timeout`.
+  - Size: the page's length is read before the page is copied out of the browser.
 - **Honest client.** The browser's own name is not changed: the page can see that it is automated.
 - **Browser test tier.** `tests/browser/` holds tests that need the real browser. They are left out of `vp test run` and of `vp run verify`, and run with `vp run test:browser`. They never use the network: the invented pages are served from memory through `serve`. They cover criterion 5: another host's request is blocked (script, image, frame, web socket), `http` is refused, the size limit, a `wait_for` that never appears, no cookie or storage carried from one render to the next, a dialog, a download link, a page that never stops loading, and interruption.
 - **Second workflow.** `.github/workflows/collect-rendered.yml`: its own schedule four times a day, `workflow_dispatch` with `dry_run`, the same environment, the same concurrency group and the same step order for the key as the first. Its collect step installs the browser (`playwright install --only-shell chromium`) and sets `CIVIC_ADAPTERS: rendered-page` as a literal. A rule test asserts all of this (criterion 6).
-- **CI.** A second CI job installs the browser and runs `vp run test:browser`, so the live renderer is tested on every push without slowing the main gate.
+- **CI.** A second CI job installs the browser and runs `vp run test:browser`, so the live renderer is tested on every push without slowing the main gate. Approved by the owner on 2026-12-05.
 
 ## Out of scope
 

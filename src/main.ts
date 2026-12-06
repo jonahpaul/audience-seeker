@@ -12,7 +12,9 @@
 // When the file is run directly it reads CIVIC_PRIVATE_DIR, CIVIC_DRY_RUN, CIVIC_ADAPTERS and
 // its arguments, runs `program` with the production fetcher and a sink that writes to standard
 // output, and exits with the code. Importing it starts nothing. CIVIC_ADAPTERS names the
-// adapters the run reads (docs/decisions/0013); unset, every adapter but rendered-page.
+// adapters the run reads (docs/decisions/0013); unset, every adapter but rendered-page. Only a
+// run whose selection names rendered-page gets the live renderer, loaded at that point; `program`
+// and `programWith` never provide one.
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
@@ -148,11 +150,28 @@ const exitWith = (code: number): void => {
   process.stdout.write('', () => process.exit(code));
 };
 
+/**
+ * True when the run needs the live renderer: its selection names rendered-page. The default
+ * selection (no CIVIC_ADAPTERS) never does.
+ */
+export const rendererWanted = (options: MainOptions): boolean =>
+  options.adapters?.includes('rendered-page') === true;
+
+/**
+ * Runs `program` with the production services. The live renderer is added only when
+ * `rendererWanted` says so, and its module (with the browser library) is loaded only then. Its
+ * browsers start on the first render and are closed when the run's scope ends.
+ */
 const runDirectly = async (): Promise<number> => {
   const options = optionsFrom(process.argv.slice(2), process.env);
   if (options === null) return EXIT_CONFIG;
-  const layer = Layer.mergeAll(FetcherLive, LogStdout);
-  return await Effect.runPromise(program(options).pipe(Effect.provide(layer)));
+  const collect = program(options);
+  const base = Layer.mergeAll(FetcherLive, LogStdout);
+  if (!rendererWanted(options)) {
+    return await Effect.runPromise(collect.pipe(Effect.provide(base)));
+  }
+  const { RendererLive } = await import('./layers/renderer-live.js');
+  return await Effect.runPromise(collect.pipe(Effect.provide(Layer.merge(base, RendererLive()))));
 };
 
 if (import.meta.main) {

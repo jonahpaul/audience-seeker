@@ -14,7 +14,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
-    exclude: ['node_modules/**', 'dist/**'],
+    // The browser tier has its own config and command: vp run test:browser.
+    exclude: ['node_modules/**', 'dist/**', 'tests/browser/**'],
     setupFiles: ['tests/support/block-network.ts'],
     retry: 0,
     testTimeout: 5000,

@@ -4,23 +4,24 @@ Selected versions and the results of the compatibility gate in spec §2.1. Updat
 
 ## Pinned versions (resolved 2026-12-04)
 
-| Component           | Version                                 | Where it is pinned                                           |
-| ------------------- | --------------------------------------- | ------------------------------------------------------------ |
-| Node.js             | 24.23.0 (LTS)                           | `.node-version`; `engines.node` is `>=24.11.0 <25`           |
-| pnpm                | 12.26.0                                 | `packageManager` in `package.json`                           |
-| Vite+ (`vite-plus`) | 1.9.0                                   | `devDependencies`                                            |
-| Vitest              | 5.1.2 (the version Vite+ 1.9.0 bundles) | `devDependencies`, exact                                     |
-| Vite alias          | `@voidzero-dev/vite-plus-core` 8.4.0    | `devDependencies.vite`                                       |
-| Oxlint / Oxfmt      | 1.96.0 / 0.81.0                         | bundled with Vite+                                           |
-| TypeScript          | 7.0.2                                   | `devDependencies`                                            |
-| Effect              | 4.2.0                                   | `dependencies`                                               |
-| fast-xml-parser     | 5.12.1                                  | `dependencies`                                               |
-| cheerio             | 1.2.0                                   | `dependencies`; imported only as `cheerio/slim`              |
-| `@effect/vitest`    | 4.2.0                                   | `devDependencies`                                            |
-| fast-check          | 4.11.0                                  | `devDependencies`                                            |
-| Coverage provider   | `@vitest/coverage-v8` 5.1.2             | `devDependencies`; diagnostic only                           |
-| `@types/node`       | 24.19.4                                 | `devDependencies`                                            |
-| Betterleaks         | 1.10.1                                  | standalone binary on the PATH; pinned by checksum in CI (§9) |
+| Component           | Version                                 | Where it is pinned                                             |
+| ------------------- | --------------------------------------- | -------------------------------------------------------------- |
+| Node.js             | 24.23.0 (LTS)                           | `.node-version`; `engines.node` is `>=24.11.0 <25`             |
+| pnpm                | 12.26.0                                 | `packageManager` in `package.json`                             |
+| Vite+ (`vite-plus`) | 1.9.0                                   | `devDependencies`                                              |
+| Vitest              | 5.1.2 (the version Vite+ 1.9.0 bundles) | `devDependencies`, exact                                       |
+| Vite alias          | `@voidzero-dev/vite-plus-core` 8.4.0    | `devDependencies.vite`                                         |
+| Oxlint / Oxfmt      | 1.96.0 / 0.81.0                         | bundled with Vite+                                             |
+| TypeScript          | 7.0.2                                   | `devDependencies`                                              |
+| Effect              | 4.2.0                                   | `dependencies`                                                 |
+| fast-xml-parser     | 5.12.1                                  | `dependencies`                                                 |
+| cheerio             | 1.2.0                                   | `dependencies`; imported only as `cheerio/slim`                |
+| playwright          | 1.65.2                                  | `dependencies`; imported only by `src/layers/renderer-live.ts` |
+| `@effect/vitest`    | 4.2.0                                   | `devDependencies`                                              |
+| fast-check          | 4.11.0                                  | `devDependencies`                                              |
+| Coverage provider   | `@vitest/coverage-v8` 5.1.2             | `devDependencies`; diagnostic only                             |
+| `@types/node`       | 24.19.4                                 | `devDependencies`                                              |
+| Betterleaks         | 1.10.1                                  | standalone binary on the PATH; pinned by checksum in CI (§9)   |
 
 Every dependency is an exact version. `pnpm-lock.yaml` is committed and `vp install --frozen-lockfile` reproduces the install.
 
@@ -33,6 +34,7 @@ Every dependency is an exact version. `pnpm-lock.yaml` is committed and `vp inst
 - **Formatting.** Oxfmt with single quotes (`fmt` block in `vite.config.ts`). Markdown and JSON are formatted too.
 - **Feed parsing (added 2026-12-04, build step 6).** `fast-xml-parser` 5.12.1 and `cheerio` 1.2.0, the `latest` dist-tag of each on that date, added with `vp add -E`. They bring 29 transitive packages. From `fast-xml-parser`: `strnum` 2.5.1, `anynum` 1.0.1, `is-unsafe` 2.0.3, `xml-naming` 0.3.1, `fast-xml-builder` 1.3.2, `@nodable/entities` 3.1.0, `path-expression-matcher` 1.6.2. From `cheerio`: `htmlparser2` 10.1.0, `domhandler` 5.0.3, `domutils` 3.2.2, `domelementtype` 2.3.0, `dom-serializer` 2.0.0, `entities` 4.5.0, 6.0.1 and 7.0.1, `cheerio-select` 2.1.0, `css-select` 5.2.2, `css-what` 6.2.2, `nth-check` 2.1.1, `boolbase` 1.0.0, `parse5` 7.3.0, `parse5-htmlparser2-tree-adapter` 7.1.0, `parse5-parser-stream` 7.1.2, `encoding-sniffer` 0.2.1, `whatwg-encoding` 3.1.1 (marked deprecated upstream), `whatwg-mimetype` 4.0.0, `iconv-lite` 0.6.3, `safer-buffer` 2.1.2 and `undici` 7.30.3. None has a `preinstall`, `install` or `postinstall` script; thirteen of the 31 new packages (`cheerio` among them) have a `prepare` script, which pnpm does not run for packages from the registry. After the install there is still one Vitest copy (the same resolved path from the project, Vite+, `@effect/vitest` and the coverage provider), and `vp install --frozen-lockfile` into an empty `node_modules` reproduces it.
 - **`fast-xml-parser` is lenient, so it does not decide well-formedness.** Checked against 5.12.1: with default options a truncated document, mismatched end tags and two roots parse without an error, and plain text parses to `{}`; `00731` becomes the number 731 and `true` a boolean; a DOCTYPE's internal entities are expanded; numeric references are not decoded unless `htmlEntities` is on. Its `XMLValidator` is deprecated in 5.x (it points to a separate `fast-xml-validator` package) and accepts undeclared named entities, two self-closing roots, an `&` in an attribute value and an unterminated comment after the root. So `src/adapters/feed.ts` checks the document against the XML 1.0 grammar itself and rejects every DOCTYPE, then gives the parser a document without comments or processing instructions, with `preserveOrder`, `processEntities: false`, `parseTagValue: false` and `trimValues: false`, and decodes the five XML entities and numeric references itself. The parser throws on an element named `__proto__`, `constructor` or `prototype` and on nesting deeper than `maxNestedTags` (100); such a document is `Malformed`. After an upgrade, re-run the three `tests/unit/feed.*` files and read the option defaults in `src/fxp.d.ts` again.
+- **Browser (added 2026-12-05, build step 13, decision 0013).** `playwright` 1.65.2, added with `vp add -E`, brings `playwright-core` 1.65.2 and no install script. It drives the Chromium headless shell it names (revision 1255), which is not part of the package: `vp exec playwright install --only-shell chromium` downloads it in the rendered-page workflow, in the CI browser job, and once on a developer machine. `vp exec` runs only what is in `node_modules`, so it cannot fetch a different version. Upgrading the package changes the browser revision; rerun `vp run test:browser` after any upgrade.
 - **Only `cheerio/slim`.** The main `cheerio` entry imports `undici` for `fromURL`, and importing `undici` installs its own agent under `Symbol.for('undici.globalDispatcher.1')`, the process-wide dispatcher the platform `fetch` also reads. `cheerio/slim` parses with `htmlparser2` and loads neither `undici` nor `parse5`; a test in `tests/unit/feed.extra.test.ts` checks that importing the adapter leaves the dispatcher unset. `undici` stays installed as a dependency of `cheerio`, but nothing loads it. Two `htmlparser2` behaviours to know: references inside `textarea` are not decoded, and parsing time grows faster than linearly with nesting depth (about 3.5 s for 100,000 nested inline elements on the bootstrap machine; the fetcher's 2 MB limit bounds the input).
 - **Running the entry point (added 2026-12-04, build step 7).** `vp run collect` runs `vpx --no-warnings src/main.ts`: the TypeScript file directly, with no build step and no new dependency. Tried with the installed toolchain:
   - `node src/main.ts` (Node's own type stripping) fails: the sources import with `.js` specifiers, which Node does not map to the `.ts` files.
