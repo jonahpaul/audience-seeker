@@ -89,7 +89,14 @@ The review found no path from the value to a log line, an error or the process's
 
 **Part A** is everything above. It changes no workflow.
 
-**Part B: the workflow.** Approved by the owner on 2026-12-08. It changes a rule of the first collection workflow. Today the step that runs the collector holds no secret at all. A keyed source needs its key in that step. That step may hold up to four secrets with fixed neutral names, `SOURCE_KEY_1` to `SOURCE_KEY_4`, and nothing else; the deploy key and the repository name stay out of it exactly as now. The rule test pins the four names, each passed under its own name, and keeps refusing every other secret there. The rendered-page workflow and CI hold none of them. The keys are free, read-only search keys: if dependency code took one, the loss is a search quota, and the key is replaced.
+**Part B: the workflow.** Approved by the owner on 2026-12-07. It changes a rule of the first collection workflow. Today the step that runs the collector holds no secret at all. A keyed source needs its key in that step. That step may hold up to four secrets with fixed neutral names, `SOURCE_KEY_1` to `SOURCE_KEY_4`, and nothing else; the deploy key and the repository name stay out of it exactly as now. The rule test pins the four names, each passed under its own name, and keeps refusing every other secret there. The rendered-page workflow and CI hold none of them. The keys are free, read-only search keys: if dependency code took one, the loss is a search quota, and the key is replaced.
+
+## First hosted runs (2026-12-07)
+
+- One dry run and one real run of the first collection workflow read a keyed source with a key held as `SOURCE_KEY_1`. Both succeeded with no failed source. The run log showed the key's value masked, and a search of both logs found no key material and no private term.
+- The entry field paths and the `url_template` worked as configured.
+- The first real run stored 21 entries that were months and years old: the service's "upcoming" listing includes entries that were scheduled long ago and never took place. The owner had them removed from the stored state, and the query was given a publication-date floor. Decision 0016 adds an age limit so that a new source starts from the present.
+- A later dry run and real run with the floor succeeded and stored nothing from that source.
 
 ## Out of scope
 
