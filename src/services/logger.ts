@@ -27,7 +27,8 @@ export type ErrorClass =
   | 'too_large'
   | 'config'
   | 'storage'
-  | 'internal';
+  | 'internal'
+  | 'credential_missing'; // a keyed source with no usable value (docs/decisions/0015, rule 7)
 
 export interface LogFields {
   readonly event: LogEventName;
@@ -67,6 +68,8 @@ const ERROR_CLASSES: ReadonlyArray<ErrorClass> = [
   'config',
   'storage',
   'internal',
+  // Since docs/decisions/0015, rule 7. The variable's and the parameter's names are never logged.
+  'credential_missing',
 ];
 
 /** The fields each event allows besides `event`: the table in docs/decisions/0002. */

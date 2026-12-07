@@ -117,6 +117,11 @@ const EXAMPLE_PAGE = {
   },
 };
 
+// docs/decisions/0015, rule 2: credential_env comes only together with credential_param, so the
+// example's src-002 names the parameter too. Spread so this file compiles before Source gains
+// credentialParam.
+const EXAMPLE_CREDENTIAL = { credentialEnv: 'OFFICE_API_TOKEN', credentialParam: 'apikey' };
+
 // The decoded page and render objects of the example's rendered-page source (docs/decisions/0013),
 // spread in the same way so this file compiles before Source gains its render field.
 const EXAMPLE_RENDERED = {
@@ -148,7 +153,7 @@ describe('the example file (criterion 1)', () => {
         roleTitlesApply: true,
         activeFrom: '2026-01-01',
         activeUntil: '2026-06-30',
-        credentialEnv: 'OFFICE_API_TOKEN',
+        ...EXAMPLE_CREDENTIAL,
         ...EXAMPLE_JSON,
       },
       {
@@ -522,6 +527,8 @@ describe('source rules (criterion 2)', () => {
         ['HAS SPACE', 'not_env_var_name'],
       ],
       accepted: ['AB', `A${'B'.repeat(63)}`, 'OFFICE_API_TOKEN', 'X1_2'],
+      // docs/decisions/0015, rule 2: credential_env only together with credential_param.
+      companion: () => ({ credential_param: 'apikey' }),
     },
   ];
 
@@ -740,6 +747,8 @@ describe('order of issues past ten sources', () => {
 describe('several defects at once (criterion 3)', () => {
   // Each defect in the fixture is independent of the others; the list below is sorted by
   // path, then code, in plain string order ('<' sorts before 's', and 's' before 't').
+  // Since docs/decisions/0015 the fixture's sources[1] names credential_param beside its bad
+  // credential_env, so that the one defect there is still the variable name.
   const expected: ReadonlyArray<ConfigIssue> = [
     { path: '<unknown>', code: 'unknown_key' },
     { path: 'sources[0].cadence_minutes', code: 'cadence_not_multiple_of_tick' },
@@ -887,7 +896,10 @@ describe('credentials are named, never embedded (criterion 4, C23)', () => {
   ];
   for (const [name, value] of tokenLike) {
     it(`rejects credential_env holding ${name} and does not repeat it`, () => {
-      const error = decodeFailure(configWith({ credential_env: value }));
+      // credential_param since docs/decisions/0015, rule 2: the two keys come together.
+      const error = decodeFailure(
+        configWith({ credential_env: value, credential_param: 'apikey' }),
+      );
       expect(error.issues).toEqual([
         { path: 'sources[1].credential_env', code: 'not_env_var_name' },
       ]);
@@ -924,7 +936,10 @@ describe('credentials are named, never embedded (criterion 4, C23)', () => {
     const previous = process.env[name];
     process.env[name] = planted;
     try {
-      const decoded = decodeSuccess(configWith({ credential_env: name }));
+      // credential_param since docs/decisions/0015, rule 2: the two keys come together.
+      const decoded = decodeSuccess(
+        configWith({ credential_env: name, credential_param: 'apikey' }),
+      );
       expect(decoded.sources[1]?.credentialEnv).toBe(name);
       expect(JSON.stringify(decoded).includes(planted)).toBe(false);
     } finally {

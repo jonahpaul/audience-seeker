@@ -152,6 +152,8 @@ const VALID_BASE: Readonly<Record<string, unknown>> = {
       active_from: '2026-01-01',
       active_until: '2026-06-30',
       credential_env: 'FERNBRIDGE_DESK_VARIABLE',
+      // docs/decisions/0015, rule 2: credential_env only together with credential_param.
+      credential_param: 'apikey',
       json: { items: 'data.items', key: 'id', url: 'link', title: 'title.rendered' },
     },
     {
@@ -484,11 +486,19 @@ describe('selectSources over generated configurations (0001 criterion 8, 0009 cr
 // Supporting C01: generated valid files decode to the matching camelCase value.
 // ---------------------------------------------------------------------------------------
 
+// docs/decisions/0015, rule 2: a credential is named only on a json-api source (whose generated
+// address is https and has no paging), and credential_env only together with credential_param.
+const CREDENTIAL_PARAM = 'apikey';
+
+/** The variable name a generated source carries, or undefined: only json-api sources carry one. */
+const envNameFor = (s: Source, name: string | undefined): string | undefined =>
+  s.adapter === 'json-api' ? name : undefined;
+
 const toRaw = (config: SourcesConfig, envNames: ReadonlyArray<string | undefined>): unknown => ({
   tick_minutes: config.tickMinutes,
   time_zone: config.timeZone,
   sources: config.sources.map((s: Source, index: number) => {
-    const envName = envNames[index];
+    const envName = envNameFor(s, envNames[index]);
     return {
       id: s.id,
       status: s.status,
@@ -499,7 +509,9 @@ const toRaw = (config: SourcesConfig, envNames: ReadonlyArray<string | undefined
       role_titles_apply: s.roleTitlesApply,
       ...(s.activeFrom === undefined ? {} : { active_from: s.activeFrom }),
       ...(s.activeUntil === undefined ? {} : { active_until: s.activeUntil }),
-      ...(envName === undefined ? {} : { credential_env: envName }),
+      ...(envName === undefined
+        ? {}
+        : { credential_env: envName, credential_param: CREDENTIAL_PARAM }),
       ...(s.adapter === 'json-api' ? { json: RAW_MAPPING } : {}),
     };
   }),
@@ -517,8 +529,12 @@ describe('decoding generated valid files (supports criteria 1 and 2)', () => {
           const expected: SourcesConfig = {
             ...config,
             sources: config.sources.map((s: Source, index: number) => {
-              const name = envNames[index];
-              return name === undefined ? s : { ...s, credentialEnv: name };
+              const name = envNameFor(s, envNames[index]);
+              if (name === undefined) return s;
+              // credentialParam since docs/decisions/0015, spread so this compiles before Source
+              // gains the field.
+              const named = { credentialEnv: name, credentialParam: CREDENTIAL_PARAM };
+              return { ...s, ...named };
             }),
           };
           const result = decodeSourcesConfig(toRaw(config, envNames));

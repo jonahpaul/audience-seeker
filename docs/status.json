@@ -349,7 +349,16 @@
       "id": "C22",
       "phase": 1,
       "status": "done",
-      "evidence": ["scripts/secret-scan.selftest.mjs", "scripts/gate.selftest.mjs"]
+      "evidence": [
+        "scripts/secret-scan.selftest.mjs",
+        "scripts/gate.selftest.mjs",
+        "docs/decisions/0015-keyed-json-sources.md",
+        "tests/unit/config.credential.test.ts",
+        "tests/integration/run.credential.test.ts",
+        "tests/unit/fetcher-live.credential.test.ts",
+        "tests/unit/credentials-live.test.ts",
+        "tests/tooling/credentials-env.extra.test.ts"
+      ]
     },
     {
       "id": "C23",
@@ -358,7 +367,13 @@
       "evidence": [
         "tests/unit/config.decode.test.ts",
         "tests/unit/config.decode.extra.test.ts",
-        "tests/property/config.property.test.ts"
+        "tests/property/config.property.test.ts",
+        "docs/decisions/0015-keyed-json-sources.md",
+        "tests/unit/config.credential.test.ts",
+        "tests/integration/run.credential.test.ts",
+        "tests/unit/fetcher-live.credential.test.ts",
+        "tests/unit/credentials-live.test.ts",
+        "tests/tooling/credentials-env.extra.test.ts"
       ]
     },
     {

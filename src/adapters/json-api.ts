@@ -1,5 +1,6 @@
-// JSON-API adapter (docs/decisions/0008, with pages from 0010; contracts C08 and C12): a JSON
-// array of items to FeedItems, through a mapping that comes from configuration.
+// JSON-API adapter (docs/decisions/0008, with pages from 0010 and address templates from 0015;
+// contracts C08 and C12): a JSON array of items to FeedItems, through a mapping that comes from
+// configuration.
 //
 // Pure and synchronous: no IO, no network, no clock. Everything here is fetched text, and it
 // is only ever read as data (C12): the body is parsed by the platform's JSON parser, which
@@ -25,13 +26,17 @@
 //   that depends on the stack in use. A linear scan refuses anything nested deeper than
 //   MAX_DEPTH first, so the limit is the same everywhere; the parse is still guarded.
 // - Markup in stored records: title and text go through `toPlainText`, as in the feed adapter.
+// - An entry address built from fetched text (docs/decisions/0015, rule 6). With a
+//   `url_template`, the key is percent-encoded before it replaces `{key}`, so it can add no
+//   parameter, path segment or fragment of its own, and the built address must be https on the
+//   template's own host. An entry whose address cannot be built is skipped.
 //
 // Linear in the size of the body: one scan, one parse, one reviver call per value, and at
 // most MAX_ELEMENTS elements with at most a few short paths each.
 import { Result } from 'effect';
 
 import type { JsonMapping } from '../domain/config.js';
-import { isRecord } from '../domain/decoding.js';
+import { isRecord, parseHttpUrl } from '../domain/decoding.js';
 import type { FeedItem } from '../domain/records.js';
 import { type Malformed, toPlainText } from './feed.js';
 
@@ -184,9 +189,46 @@ const publishedAtOf = (value: unknown, isUtc: boolean): string | null => {
 const plainTextOf = (value: unknown): string =>
   typeof value === 'string' ? toPlainText(value) : '';
 
+/** A mapping's `url_template` with the host (and port) every built address must keep. */
+interface UrlTemplate {
+  readonly text: string;
+  readonly host: string | null; // null: the template is not an https address, so nothing is built
+}
+
+/** The placeholder a template holds exactly once (docs/decisions/0015, rule 6). */
+const KEY_PLACEHOLDER = '{key}';
+
+const templateOf = (text: string | undefined): UrlTemplate | null => {
+  if (text === undefined) return null;
+  const parsed = parseHttpUrl(text);
+  return { text, host: parsed?.protocol === 'https:' ? parsed.host : null };
+};
+
+/**
+ * The entry's address built from its key (docs/decisions/0015, rule 6), or null when none can
+ * be: the key has no UTF-8 form (a lone surrogate), or the result is not an https address on
+ * the template's host with no user information.
+ */
+const builtAddress = (template: UrlTemplate, key: string): string | null => {
+  if (template.host === null) return null;
+  let encoded: string;
+  try {
+    encoded = encodeURIComponent(key);
+  } catch {
+    return null; // the runtime's message is not kept
+  }
+  // A function, so that no `$` pattern in the replacement is interpreted.
+  const text = template.text.replace(KEY_PLACEHOLDER, () => encoded);
+  const parsed = parseHttpUrl(text);
+  if (parsed === null || parsed.protocol !== 'https:' || parsed.host !== template.host) return null;
+  if (parsed.username !== '' || parsed.password !== '') return null;
+  return text;
+};
+
 interface Paths {
   readonly key: ReadonlyArray<string>;
   readonly url: ReadonlyArray<string> | null;
+  readonly template: UrlTemplate | null; // replaces `url` when present
   readonly title: ReadonlyArray<string>;
   readonly text: ReadonlyArray<string> | null;
   readonly publishedAt: ReadonlyArray<string> | null;
@@ -208,8 +250,18 @@ const readElement = (element: unknown, paths: Paths, isUtc: boolean): ReadElemen
     names === null ? NOWHERE : follow(element, names);
   const title = at(paths.title);
   const hasTitle = typeof title === 'string';
-  const url = trimmedString(at(paths.url));
-  const key = keyText(at(paths.key)) ?? url;
+  let url: string | null;
+  let key: string | null;
+  if (paths.template === null) {
+    url = trimmedString(at(paths.url));
+    key = keyText(at(paths.key)) ?? url;
+  } else {
+    // The address comes from the key alone; an entry without one, or whose address cannot be
+    // built, is skipped like an entry with neither key nor link.
+    key = keyText(at(paths.key));
+    url = key === null ? null : builtAddress(paths.template, key);
+    if (url === null) return { item: null, hasTitle };
+  }
   if (key === null) return { item: null, hasTitle };
   const item: FeedItem = {
     key,
@@ -237,6 +289,7 @@ const readItems = (
   const paths: Paths = {
     key: namesOf(mapping.key),
     url: optionalNames(mapping.url),
+    template: templateOf(mapping.urlTemplate),
     title: namesOf(mapping.title),
     text: optionalNames(mapping.text),
     publishedAt: optionalNames(mapping.publishedAt),

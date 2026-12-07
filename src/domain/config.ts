@@ -1,6 +1,7 @@
 // Source configuration and source lifecycle (docs/decisions/0001, with when a source is due
-// from 0009, the page object from 0011, the render object from 0013 and the extra terms from
-// 0014; contracts C01, C03, C17, C18, C23).
+// from 0009, the page object from 0011, the render object from 0013, the extra terms from 0014,
+// and the credential parameter and entry address template from 0015; contracts C01, C03, C17,
+// C18, C22, C23).
 //
 // Pure: no IO, no clock, no environment access. The current time is always passed in.
 //
@@ -54,7 +55,13 @@ export interface Source {
   readonly roleTitlesApply: boolean;
   readonly activeFrom?: string; // 'YYYY-MM-DD', inclusive
   readonly activeUntil?: string; // 'YYYY-MM-DD', inclusive
-  readonly credentialEnv?: string; // the NAME of an environment variable
+  /**
+   * The NAME of an environment variable (docs/decisions/0015): only on a json-api source, and
+   * only together with `credentialParam`. The value is never held here.
+   */
+  readonly credentialEnv?: string;
+  /** The query parameter the value is sent in (docs/decisions/0015). Private configuration. */
+  readonly credentialParam?: string;
   readonly json?: JsonMapping; // present exactly when the adapter is 'json-api'
   readonly page?: PageMapping; // present exactly when the adapter is 'page' or 'rendered-page'
   readonly render?: RenderMapping; // present exactly when the adapter is 'rendered-page'
@@ -86,6 +93,11 @@ export interface JsonMapping {
   readonly next?: string;
   /** The most pages requested in one run, from 2 to 100 (docs/decisions/0010). */
   readonly maxPages?: number;
+  /**
+   * An entry's address built from its key (docs/decisions/0015, rule 6): an https address that
+   * holds `{key}` exactly once, in its path or query. Never together with `url`.
+   */
+  readonly urlTemplate?: string;
 }
 
 /**
@@ -163,6 +175,7 @@ const SOURCE_KEYS: ReadonlyArray<string> = [
   'active_from',
   'active_until',
   'credential_env',
+  'credential_param',
   'json',
   'page',
   'render',
@@ -178,6 +191,7 @@ const JSON_KEYS: ReadonlyArray<string> = [
   'published_at_is_utc',
   'next',
   'max_pages',
+  'url_template',
 ];
 
 const PAGE_KEYS: ReadonlyArray<string> = ['container', 'item', 'title', 'link'];
@@ -198,6 +212,10 @@ const MAX_PATH_NAMES = 8;
 const PROTOTYPE_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 const ENV_VAR_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
+/** A query parameter name for a credential (docs/decisions/0015, rule 2): 1 to 32 characters. */
+const CREDENTIAL_PARAM_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+/** The placeholder a `url_template` holds exactly once (docs/decisions/0015, rule 6). */
+const KEY_PLACEHOLDER = '{key}';
 const MAX_TICK_MINUTES = 1440;
 const MAX_CADENCE_MINUTES = 10080;
 
@@ -355,6 +373,45 @@ const checkUrl = (value: string, path: string, issues: Issues): void => {
   }
 };
 
+/**
+ * True when the address already carries a query parameter of this name, compared after
+ * percent-decoding the names as written and without regard to letter case (docs/decisions/0015,
+ * rule 2 and "Added after the review"). The parameter is ASCII, so only ASCII letters can match.
+ */
+const carriesParameter = (url: string, param: string): boolean => {
+  const wanted = param.toLowerCase();
+  return queryParameterNames(url).some((name) => percentDecode(name).toLowerCase() === wanted);
+};
+
+/** A scheme and the slashes after it; the authority, if any, starts where this ends. */
+const SCHEME_AND_SLASHES = /^[A-Za-z][A-Za-z0-9+.-]*:[/\\]*/;
+
+/**
+ * The authority of an address as written: after the scheme and its slashes, up to the first
+ * `/`, `\`, `?` or `#`, where the URL parser ends it for http and https.
+ */
+const writtenAuthority = (text: string): string => {
+  const rest = text.replace(SCHEME_AND_SLASHES, '');
+  const end = rest.search(/[/\\?#]/);
+  return end === -1 ? rest : rest.slice(0, end);
+};
+
+/**
+ * True when the text may be a `url_template` (docs/decisions/0015, rule 6 and "Settled"): an
+ * https address with `{key}` exactly once, no fragment, no user information (not even an empty
+ * one), and no brace in its authority, so the key goes in the path or the query and can never
+ * change the host.
+ */
+const isUrlTemplate = (text: string): boolean => {
+  if (text.split(KEY_PLACEHOLDER).length !== 2) return false;
+  if (text.includes('#')) return false;
+  const parsed = parseHttpUrl(text);
+  if (parsed === null || parsed.protocol !== 'https:') return false;
+  if (parsed.username !== '' || parsed.password !== '') return false;
+  const authority = writtenAuthority(text);
+  return !authority.includes('@') && !authority.includes('{') && !authority.includes('}');
+};
+
 // ---------------------------------------------------------------------------------------
 // JSON mapping (docs/decisions/0008, with paging from 0010)
 // ---------------------------------------------------------------------------------------
@@ -399,12 +456,14 @@ interface Paging {
  * `next` and `max_pages` (docs/decisions/0010): both or neither, `next` a path that is never
  * empty, `max_pages` an integer from 2 to 100, and `next` only on a source whose address is
  * https. `sourceIsHttp` is true only when the address decoded as a plain http address, so an
- * address that is already refused adds no second issue here.
+ * address that is already refused adds no second issue here. A source that names a credential
+ * has no `next` either (docs/decisions/0015, rule 2): `keyed` is true when it names either key.
  */
 const decodePaging = (
   raw: Readonly<Record<string, unknown>>,
   at: (key: string) => string,
   sourceIsHttp: boolean,
+  keyed: boolean,
   issues: Issues,
 ): Paging => {
   const rawNext = own(raw, 'next');
@@ -447,8 +506,9 @@ const decodePaging = (
     ok = false;
   }
 
-  // A next address is followed only on the source's own https host (docs/decisions/0010).
-  if (next !== undefined && sourceIsHttp) {
+  // A next address is followed only on the source's own https host (docs/decisions/0010), and
+  // never for a keyed source (docs/decisions/0015, rule 2).
+  if (next !== undefined && (sourceIsHttp || keyed)) {
     issues.add(at('next'), 'invalid_value');
     ok = false;
   }
@@ -461,6 +521,7 @@ const decodeJsonMapping = (
   raw: unknown,
   path: string,
   sourceIsHttp: boolean,
+  keyed: boolean,
   issues: Issues,
 ): JsonMapping | undefined => {
   if (!isRecord(raw)) {
@@ -495,14 +556,33 @@ const decodeJsonMapping = (
     }
   }
 
-  const paging = decodePaging(raw, at, sourceIsHttp, issues);
+  const paging = decodePaging(raw, at, sourceIsHttp, keyed, issues);
+
+  // An entry's address built from its key (docs/decisions/0015, rule 6), never beside `url`.
+  // Every refusal is invalid_value at url_template, and none repeats the template.
+  const rawTemplate = own(raw, 'url_template');
+  const template = optionalString(rawTemplate, at('url_template'), issues);
+  let urlTemplate: string | undefined;
+  if (template.value !== undefined) {
+    if (!isUrlTemplate(template.value) || own(raw, 'url') !== ABSENT) {
+      issues.add(at('url_template'), 'invalid_value');
+    } else if (queryParameterNames(template.value).some(isCredentialName)) {
+      // The same rule as for a source's address (checkUrl): a built address is stored, so it
+      // must not name a credential. `{key}` is a value here, never a name.
+      issues.add(at('url_template'), 'url_has_credentials');
+    } else {
+      urlTemplate = template.value;
+    }
+  }
 
   if (
     items === undefined ||
     key === undefined ||
     title === undefined ||
     publishedAtIsUtc === undefined ||
-    !paging.ok
+    !paging.ok ||
+    !template.ok ||
+    (rawTemplate !== ABSENT && urlTemplate === undefined)
   ) {
     return undefined;
   }
@@ -516,6 +596,7 @@ const decodeJsonMapping = (
     publishedAtIsUtc,
     ...(paging.next === undefined ? {} : { next: paging.next }),
     ...(paging.maxPages === undefined ? {} : { maxPages: paging.maxPages }),
+    ...(urlTemplate === undefined ? {} : { urlTemplate }),
   };
 };
 
@@ -664,6 +745,86 @@ const decodeAlsoMatch = (
 };
 
 // ---------------------------------------------------------------------------------------
+// Credential names (docs/decisions/0015, rule 2)
+// ---------------------------------------------------------------------------------------
+
+interface CredentialNames {
+  /** True when the source names either key, whether or not it decoded. */
+  readonly keyed: boolean;
+  /** Both names, or neither: set only when both decoded and nothing about them was refused. */
+  readonly env: string | undefined;
+  readonly param: string | undefined;
+}
+
+/**
+ * `credential_env` and `credential_param`: allowed only on a json-api source, and only together.
+ * On a source of another adapter each one present is invalid_value at its own key, and nothing
+ * else about it is checked. Otherwise each is checked for its shape, one without the other makes
+ * the absent one missing, the source's address must be https, and it must not already carry a
+ * parameter of that name. With an adapter that did not decode, the keys are checked as for a
+ * json-api source. Every issue is a fixed path and code: no name, value or address is repeated.
+ */
+const decodeCredential = (
+  raw: Readonly<Record<string, unknown>>,
+  at: (key: string) => string,
+  adapter: AdapterType | undefined,
+  url: string | undefined,
+  urlIsHttp: boolean,
+  issues: Issues,
+): CredentialNames => {
+  const rawEnv = own(raw, 'credential_env');
+  const rawParam = own(raw, 'credential_param');
+  const keyed = rawEnv !== ABSENT || rawParam !== ABSENT;
+  const none: CredentialNames = { keyed, env: undefined, param: undefined };
+  if (!keyed) return none;
+
+  if (adapter !== undefined && adapter !== 'json-api') {
+    if (rawEnv !== ABSENT) issues.add(at('credential_env'), 'invalid_value');
+    if (rawParam !== ABSENT) issues.add(at('credential_param'), 'invalid_value');
+    return none;
+  }
+
+  let ok = true;
+  const env = optionalString(rawEnv, at('credential_env'), issues);
+  if (!env.ok) ok = false;
+  else if (env.value !== undefined && !ENV_VAR_PATTERN.test(env.value)) {
+    issues.add(at('credential_env'), 'not_env_var_name');
+    ok = false;
+  }
+
+  const param = optionalString(rawParam, at('credential_param'), issues);
+  if (!param.ok) ok = false;
+  else if (param.value !== undefined) {
+    if (!CREDENTIAL_PARAM_PATTERN.test(param.value)) {
+      issues.add(at('credential_param'), 'invalid_value');
+      ok = false;
+    } else if (url !== undefined && carriesParameter(url, param.value)) {
+      // The address already names the parameter: the request would carry it twice.
+      issues.add(at('credential_param'), 'invalid_value');
+      ok = false;
+    }
+  }
+
+  if (rawEnv !== ABSENT && rawParam === ABSENT) {
+    issues.add(at('credential_param'), 'missing');
+    ok = false;
+  }
+  if (rawParam !== ABSENT && rawEnv === ABSENT) {
+    issues.add(at('credential_env'), 'missing');
+    ok = false;
+  }
+
+  // The value travels only over https.
+  if (urlIsHttp) {
+    issues.add(at('url'), 'invalid_value');
+    ok = false;
+  }
+
+  if (!ok || env.value === undefined || param.value === undefined) return none;
+  return { keyed, env: env.value, param: param.value };
+};
+
+// ---------------------------------------------------------------------------------------
 // Decoding
 // ---------------------------------------------------------------------------------------
 
@@ -760,10 +921,7 @@ const decodeSource = (
     local.add(at('active_from'), 'date_range_reversed');
   }
 
-  const env = optionalString(own(raw, 'credential_env'), at('credential_env'), local);
-  if (env.value !== undefined && !ENV_VAR_PATTERN.test(env.value)) {
-    local.add(at('credential_env'), 'not_env_var_name');
-  }
+  const credential = decodeCredential(raw, at, adapter, url, urlIsHttp, local);
 
   // A json-api source carries its mapping and other sources do not. With an adapter that
   // did not decode, a json object that is present is still checked; an absent one is not.
@@ -774,7 +932,7 @@ const decodeSource = (
   } else if (adapter === 'feed' || adapter === 'page' || adapter === 'rendered-page') {
     local.add(at('json'), 'invalid_value');
   } else {
-    json = decodeJsonMapping(rawJson, at('json'), urlIsHttp, local);
+    json = decodeJsonMapping(rawJson, at('json'), urlIsHttp, credential.keyed, local);
   }
 
   // Likewise a page source carries its page object (docs/decisions/0011), as does a
@@ -838,7 +996,8 @@ const decodeSource = (
     roleTitlesApply: roleTitles,
     ...(activeFrom === undefined ? {} : { activeFrom }),
     ...(activeUntil === undefined ? {} : { activeUntil }),
-    ...(env.value === undefined ? {} : { credentialEnv: env.value }),
+    ...(credential.env === undefined ? {} : { credentialEnv: credential.env }),
+    ...(credential.param === undefined ? {} : { credentialParam: credential.param }),
     ...(json === undefined ? {} : { json }),
     ...(page === undefined ? {} : { page }),
     ...(render === undefined ? {} : { render }),

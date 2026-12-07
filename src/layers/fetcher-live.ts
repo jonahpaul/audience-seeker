@@ -7,6 +7,10 @@
 // it ends, or the body passes 2,000,000 bytes, the request is aborted and the body cancelled.
 // Nothing is retried: the next due tick is the retry.
 //
+// A request that carries a credential (docs/decisions/0015, rule 4) gets its parameter added,
+// percent-encoded, to the address at the moment of the request, inside the call that sends it.
+// It follows no redirect: a redirect answer is `network` and its Location is never read.
+//
 // A failure is only its class. No address, status text, header or body text leaves this file
 // except the body and the two markers of a successful answer.
 import { Duration, Effect, Layer } from 'effect';
@@ -112,16 +116,38 @@ const readBody = (body: ReadableStream<Uint8Array> | null): Effect.Effect<string
   );
 };
 
+type Credential = NonNullable<FetchRequest['credential']>;
+
+/**
+ * The address with the credential added to its query (docs/decisions/0015, rule 4):
+ * `param=value`, both percent-encoded with encodeURIComponent, after any query the address
+ * already has, and with no fragment. Throws a URIError when either holds a lone surrogate,
+ * which has no UTF-8 form.
+ */
+const credentialedAddress = (target: URL, credential: Credential): string => {
+  const copy = new URL(target.href);
+  copy.hash = ''; // a parameter after a '#' would be in the fragment, which is never sent
+  const base = copy.href;
+  const separator = copy.search !== '' ? '&' : base.endsWith('?') ? '' : '?';
+  const pair = `${encodeURIComponent(credential.param)}=${encodeURIComponent(credential.value)}`;
+  return `${base}${separator}${pair}`;
+};
+
+/**
+ * One request. `address` is called inside `try`, at the moment of the request: an address that
+ * holds a credential is built there, handed only to `fetchFn`, and never returned, stored or put
+ * in a failure, which is `network` alone whatever was thrown.
+ */
 const send = (
   fetchFn: FetchFn,
-  url: string,
+  address: () => string,
   headers: Readonly<Record<string, string>>,
   signal: AbortSignal,
 ): Effect.Effect<Response, FetchFailure> =>
   Effect.tryPromise({
     // Built inside `try`, so that a header value the platform refuses is a rejected call.
     try: () =>
-      fetchFn(url, {
+      fetchFn(address(), {
         method: 'GET',
         headers: { ...headers },
         redirect: 'manual',
@@ -139,6 +165,12 @@ const attempt = (
   Effect.gen(function* () {
     const first = allowedTarget(request.url);
     if (first === null) return yield* Effect.fail(failure('network'));
+    const credential = request.credential;
+    // A credential travels only over https; configuration refuses anything else, and the
+    // fetcher does not rely on that (docs/decisions/0015, "Added after the review").
+    if (credential !== undefined && first.protocol !== 'https:') {
+      return yield* Effect.fail(failure('network'));
+    }
     const plain: Record<string, string> = { 'User-Agent': USER_AGENT };
     const conditional: Record<string, string> = { ...plain };
     if (request.etag !== null) conditional['If-None-Match'] = request.etag;
@@ -150,8 +182,18 @@ const attempt = (
     // Otherwise a source with no stored markers would look healthy and empty.
     let conditionalSent = request.etag !== null || request.lastModified !== null;
     for (let redirects = 0; ; redirects++) {
-      const response = yield* send(fetchFn, url, headers, signal);
+      // A keyed request is made once, to its own address with the credential added here; the
+      // address with the credential lives only for this request (docs/decisions/0015, rule 4).
+      const target = url;
+      const address =
+        credential === undefined ? () => target : () => credentialedAddress(first, credential);
+      const response = yield* send(fetchFn, address, headers, signal);
       const status = response.status;
+      if (REDIRECT_STATUSES.has(status) && credential !== undefined) {
+        // A keyed request follows no redirect: its Location is never read.
+        discardBody(response);
+        return yield* Effect.fail(failure('network'));
+      }
       if (REDIRECT_STATUSES.has(status)) {
         const location = response.headers.get('location');
         discardBody(response);

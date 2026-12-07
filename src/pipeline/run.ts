@@ -1,6 +1,7 @@
 // One collection run (docs/decisions/0006, "The run", with catch-up from 0009, paged JSON
-// sources from 0010, page sources from 0011, and rendered-page sources and the adapter
-// selection from 0013; contracts C08, C09, C11, C12, C13, C14, C16, C17).
+// sources from 0010, page sources from 0011, rendered-page sources and the adapter selection
+// from 0013, and keyed JSON sources from 0015; contracts C08, C09, C11, C12, C13, C14, C16,
+// C17, C22, C23).
 //
 // Reads the configuration and the stored state, fetches the sources that are due by their
 // stored check times one at a time, keeps the items that mention the subject, and writes the
@@ -28,8 +29,14 @@
 // - A rendered-page source is read through the Renderer, which the run looks up only when it
 //   meets one; without a Renderer that source fails with `internal`. The fetcher is never
 //   asked for it.
+// - A keyed json-api source (docs/decisions/0015) gets its value from the Credentials service,
+//   which the run looks up only when it meets one, and asks once per run. The value goes to
+//   the fetcher beside the address, never in it. No value is `credential_missing`: no request,
+//   state kept, check time not moved. Without the service the source fails with `internal`. An
+//   answer that repeats the value is `malformed` and nothing of it is kept.
 // - Only the logger prints, and only counts, source ids, adapter types and error classes. A
-//   RunFailure is a class alone. Nothing configured or fetched reaches either.
+//   RunFailure is a class alone. Nothing configured or fetched reaches either, and neither the
+//   name of a credential's variable or parameter nor its value does.
 import { Clock, Effect, Option, Result } from 'effect';
 
 import { type Malformed, parseFeed } from '../adapters/feed.js';
@@ -70,9 +77,11 @@ import {
   mergeEvidence,
 } from '../domain/records.js';
 import { decodeSubjectConfig, type SubjectConfig } from '../domain/subject.js';
+import { cleanText } from '../domain/text.js';
 import { renderDashboard } from '../notify/dashboard.js';
 import { renderDigest } from '../notify/digest.js';
-import { type FetchFailure, Fetcher } from '../services/fetcher.js';
+import { Credentials, MIN_CREDENTIAL_LENGTH } from '../services/credentials.js';
+import { type FetchFailure, Fetcher, type FetchRequest } from '../services/fetcher.js';
 import { type ErrorClass, log, LogSink } from '../services/logger.js';
 import { type RenderFailure, Renderer } from '../services/renderer.js';
 import { Store } from '../services/store.js';
@@ -296,10 +305,97 @@ const okWith = (
   return { outcome: 'ok', errorClass: null, items: items.length, records, markers };
 };
 
+type Credential = NonNullable<FetchRequest['credential']>;
+
+/** One run of percent escapes, in either letter case of the hex digits. */
+const PERCENT_RUN = /(?:%[0-9A-Fa-f]{2})+/g;
+
+/** Not fatal: a byte sequence that is not UTF-8 becomes U+FFFD and the rest is kept. */
+const UTF8 = new TextDecoder('utf-8');
+
+/**
+ * The text with every well-formed percent escape decoded once, as UTF-8. A `%` that does not
+ * start an escape stays as it is. One pass, linear in the length of the text.
+ */
+const percentDecodeOnce = (text: string): string =>
+  text.replace(PERCENT_RUN, (run) => {
+    const bytes = new Uint8Array(run.length / 3);
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Number.parseInt(run.slice(3 * i + 1, 3 * i + 3), 16);
+    }
+    return UTF8.decode(bytes);
+  });
+
+/** The rounds of percent-decoding looked through (docs/decisions/0015, "Added after the review"). */
+const DECODE_ROUNDS = 3;
+
+/**
+ * A test for text that repeats the credential's value (docs/decisions/0015, rule 5 and "Added
+ * after the review"). The text is looked at as it is and as cleaning would store it (0003: NFKC,
+ * invisible characters removed), and each of the two after up to three rounds of
+ * percent-decoding. In each, the value is looked for as it is, as encodeURIComponent writes it,
+ * and as the URL parser sends that (`'` as `%27`). Every round is one linear pass over the text.
+ */
+const repeatsValue = (credential: Credential): ((text: string | null) => boolean) => {
+  const value = credential.value;
+  const forms = new Set<string>([value]);
+  try {
+    const encoded = encodeURIComponent(value);
+    forms.add(encoded);
+    forms.add(encoded.replaceAll("'", '%27'));
+  } catch {
+    // A lone surrogate: the fetcher cannot send it either.
+  }
+  const holdsAForm = (text: string): boolean => {
+    for (const form of forms) if (text.includes(form)) return true;
+    return false;
+  };
+  const decodedHolds = (text: string): boolean => {
+    let current = text;
+    for (let round = 0; ; round += 1) {
+      if (holdsAForm(current)) return true;
+      if (round === DECODE_ROUNDS) return false;
+      const next = percentDecodeOnce(current);
+      if (next === current) return false;
+      current = next;
+    }
+  };
+  return (text) => {
+    if (text === null) return false;
+    if (decodedHolds(text)) return true;
+    const cleaned = cleanText(text);
+    return cleaned !== text && decodedHolds(cleaned);
+  };
+};
+
+/** True when any field of any item, as the adapter read it, satisfies `repeats`. */
+const anyItemRepeats = (
+  items: ReadonlyArray<FeedItem>,
+  repeats: (text: string | null) => boolean,
+): boolean =>
+  items.some(
+    (item) =>
+      repeats(item.key) ||
+      repeats(item.url) ||
+      repeats(item.title) ||
+      repeats(item.text) ||
+      repeats(item.publishedAt),
+  );
+
+/** True when any text field of any record that would be stored satisfies `repeats`. */
+const anyRecordRepeats = (
+  records: ReadonlyArray<Evidence>,
+  repeats: (text: string | null) => boolean,
+): boolean =>
+  records.some((record) =>
+    Object.values(record).some((field) => typeof field === 'string' && repeats(field)),
+  );
+
 const processAnswer = (
   source: Source,
   parse: Parse,
   context: SourceContext,
+  credential: Credential | null,
 ): Effect.Effect<SourceResult> =>
   Effect.gen(function* () {
     const answer = yield* Effect.result(
@@ -307,6 +403,8 @@ const processAnswer = (
         url: source.url,
         etag: context.stored?.etag ?? null,
         lastModified: context.stored?.lastModified ?? null,
+        // Only the fetcher puts it in the address (docs/decisions/0015, rule 4).
+        ...(credential === null ? {} : { credential }),
       }),
     );
     if (Result.isFailure(answer)) return fetchFailed(answer.failure, context);
@@ -316,13 +414,29 @@ const processAnswer = (
       const markers = keptMarkers(context);
       return { outcome: 'ok', errorClass: null, items: 0, records: [], markers };
     }
+    // An answer that repeats the credential is refused whole, its validators included, so the
+    // value can reach no record, marker, digest or dashboard (docs/decisions/0015, rule 5).
+    const repeats = credential === null ? null : repeatsValue(credential);
+    if (
+      repeats !== null &&
+      (repeats(response.body) || repeats(response.etag) || repeats(response.lastModified))
+    ) {
+      return failedWith('malformed');
+    }
     const parsed = parse(response.body);
     // A malformed answer keeps the stored markers, even when it carries new ones.
     if (Result.isFailure(parsed)) return failedWith('malformed');
-    return okWith(source, parsed.success, context, {
+    // The fields as read, after JSON escapes and entities are decoded, are checked as well.
+    if (repeats !== null && anyItemRepeats(parsed.success, repeats)) return failedWith('malformed');
+    const result = okWith(source, parsed.success, context, {
       etag: response.etag,
       lastModified: response.lastModified,
     });
+    // And every field of every record exactly as it would be stored, after cleaning.
+    if (repeats !== null && anyRecordRepeats(result.records, repeats)) {
+      return failedWith('malformed');
+    }
+    return result;
   });
 
 // ---------------------------------------------------------------------------------------
@@ -484,12 +598,56 @@ const processRendered = (source: Source, context: SourceContext): Effect.Effect<
     return okWith(source, parsed.success, context, { etag: null, lastModified: null });
   });
 
+// ---------------------------------------------------------------------------------------
+// Keyed sources (docs/decisions/0015)
+// ---------------------------------------------------------------------------------------
+
+/** True when the source names either half of a credential. */
+const namesCredential = (source: Source): boolean =>
+  source.credentialEnv !== undefined || source.credentialParam !== undefined;
+
+/**
+ * A keyed json-api source: one request with the value the Credentials service gives for the
+ * named variable, asked once, here, for a source the run has selected. Null, or a value shorter
+ * than 8 characters, is `credential_missing`, with no request and nothing of the source's state
+ * changed. Without a Credentials service the source fails with `internal`, as does a hand-built
+ * source that breaks a rule decoding holds: both names, a json-api adapter, an https address and
+ * no paging.
+ */
+const processKeyed = (
+  source: Source,
+  reading: Reading,
+  context: SourceContext,
+): Effect.Effect<SourceResult> =>
+  Effect.gen(function* () {
+    const variable = source.credentialEnv;
+    const param = source.credentialParam;
+    if (
+      variable === undefined ||
+      param === undefined ||
+      source.adapter !== 'json-api' ||
+      reading._tag !== 'Single' ||
+      parseHttpUrl(source.url)?.protocol !== 'https:'
+    ) {
+      return failedWith('internal');
+    }
+    const credentials = yield* Effect.serviceOption(Credentials);
+    if (Option.isNone(credentials)) return failedWith('internal');
+    const value = yield* credentials.value.get(variable);
+    // A value shorter than 8 characters is never used, whichever service gave it.
+    if (value === null || value.length < MIN_CREDENTIAL_LENGTH) {
+      return failedWith('credential_missing');
+    }
+    return yield* processAnswer(source, reading.parse, context, { param, value });
+  });
+
 /** A source that is fetched: every adapter but rendered-page. */
 const processFetched = (source: Source, context: SourceContext): Effect.Effect<SourceResult> => {
   const reading = readingOf(source);
   if (reading === null) return Effect.succeed(failedWith('internal'));
+  if (namesCredential(source)) return processKeyed(source, reading, context);
   return reading._tag === 'Single'
-    ? processAnswer(source, reading.parse, context)
+    ? processAnswer(source, reading.parse, context, null)
     : processPages(source, reading.mapping, reading.maxPages, context);
 };
 
@@ -499,10 +657,14 @@ const processSource = (source: Source, context: SourceContext): Effect.Effect<So
   // is read (docs/decisions/0008 replaces 0006's rule for json-api sources, and 0011 adds page
   // sources); a paged json-api source is read page after page (docs/decisions/0010). A
   // rendered-page source is rendered instead (docs/decisions/0013).
+  // Only a json-api source may name a credential (docs/decisions/0015, rule 2); a hand-built
+  // rendered source that names one is never rendered.
   const work =
-    source.adapter === 'rendered-page'
-      ? processRendered(source, context)
-      : processFetched(source, context);
+    source.adapter !== 'rendered-page'
+      ? processFetched(source, context)
+      : namesCredential(source)
+        ? Effect.succeed(failedWith('internal'))
+        : processRendered(source, context);
   // The defect itself may hold fetched or configured text, so it is dropped unread.
   return work.pipe(Effect.catchDefect(() => Effect.succeed(failedWith('internal'))));
 };
@@ -679,7 +841,8 @@ const collect = (
  * One collection run over the sources of `options.adapters`. Fails only with a RunFailure:
  * `config` or `storage` before anything is fetched or written, `storage` when a write fails,
  * and `internal` for a defect outside the processing of a single source, whose message is
- * dropped unread. A Renderer is used when one is provided; it is never required.
+ * dropped unread. A Renderer and a Credentials service are used when provided; neither is
+ * required.
  */
 export const runWith = (
   options: RunOptions,

@@ -30,6 +30,8 @@ export const SOURCE_KEYS: ReadonlyArray<string> = [
   'active_from',
   'active_until',
   'credential_env',
+  // 'credential_param' since docs/decisions/0015.
+  'credential_param',
   'json',
   'page',
   // 'render' since docs/decisions/0013.
@@ -49,6 +51,8 @@ export const JSON_KEYS: ReadonlyArray<string> = [
   'published_at_is_utc',
   'next',
   'max_pages',
+  // 'url_template' since docs/decisions/0015, rule 6.
+  'url_template',
 ];
 
 /** The keys of the `page` object of a page source (docs/decisions/0011). */

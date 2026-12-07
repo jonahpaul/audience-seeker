@@ -42,6 +42,7 @@ Findings from reviews that do not affect the first working collector and are def
 - **`wait_for` is read by the browser library, not by the page parser** (`src/layers/renderer-live.ts`; review of 0013 part B). A selector that holds `>>` stops being plain CSS there. Only private configuration can set it. Direction: refuse `>>` in `wait_for` when decoding.
 - **Whether downloads are off cannot be told apart in a test** (`tests/browser/renderer-live.browser.test.ts`; 0013 part B). The browser's download manager fetches outside the request routing and only ever from the page's own host; the setting is on, but no test fails when it is removed.
 - **The cost tests for extra terms catch only very large slowdowns** (`tests/unit/subject.keywords-cost.extra.test.ts`; 0014). Twenty long terms against a megabyte of text must finish inside the default time limit. A term pass that restarts at every position still finishes in under two seconds, so the test would not notice it. Direction: count comparisons instead of measuring time.
+- **The browser inherits the process environment** (`src/layers/renderer-live.ts`; review of 0015). A run that selects the rendered-page adapter in a process that also holds a source key would leave the key in the environment of the browser that loads untrusted pages. The workflows never combine the two. Direction: start the browser with a short allow-list of variables, and check on the hosted runner that it still starts.
 
 ## Workflows
 

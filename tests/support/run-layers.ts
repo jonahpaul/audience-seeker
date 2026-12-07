@@ -17,6 +17,8 @@ export interface FetchRequestShape {
   readonly url: string;
   readonly etag: string | null;
   readonly lastModified: string | null;
+  // Since docs/decisions/0015: added to the query by the fetcher at the moment of the request.
+  readonly credential?: { readonly param: string; readonly value: string };
 }
 
 export type FetchResponseShape =
@@ -69,15 +71,24 @@ export const fetchFailure = (errorClass: FetchErrorClass): FetchFailureShape => 
   errorClass,
 });
 
+/** A plain copy of a request; `credential` (docs/decisions/0015) only when the request has one. */
+const copyRequest = (request: FetchRequestShape): FetchRequestShape => {
+  const plain = { url: request.url, etag: request.etag, lastModified: request.lastModified };
+  const credential = request.credential;
+  if (credential === undefined) return plain;
+  return { ...plain, credential: { param: credential.param, value: credential.value } };
+};
+
 /**
  * A fetcher that answers from `answers`, looked up by the exact address. An address that is
  * not in the map fails with `network`. The map is read on every call, so a test may change it
- * between runs. Every request is recorded, in order, as a plain copy.
+ * between runs. Every request is recorded, in order, as a plain copy; a request without a
+ * credential is recorded with exactly the three fields it had before docs/decisions/0015.
  */
 export function testFetcher(answers: Map<string, FetchAnswer> = new Map()) {
   const requests: Array<FetchRequestShape> = [];
   const answer = (request: FetchRequestShape): FetchEffect => {
-    requests.push({ url: request.url, etag: request.etag, lastModified: request.lastModified });
+    requests.push(copyRequest(request));
     const found = answers.get(request.url);
     if (found === undefined) return Effect.fail(fetchFailure('network'));
     if (found._tag === 'FetchFailure') return Effect.fail(found);
@@ -144,6 +155,27 @@ export function testRenderer(answers: Map<string, RenderAnswer> = new Map()) {
   };
   return { answers, requests, render };
 }
+
+// The Credentials service of docs/decisions/0015. As with the renderer, this file does not import
+// src/services/credentials.ts, so the tests that use no credential keep loading while that module
+// is missing. A test provides `get` as the Credentials service itself.
+
+/**
+ * A credentials service that answers from `values`, looked up by the variable's name. A name
+ * that is not in the map, or maps to null, gives null. The map is read on every call, so a test
+ * may change it between runs. Every name asked for is recorded, in order.
+ */
+export function testCredentials(values: Map<string, string | null> = new Map()) {
+  const calls: Array<string> = [];
+  const get = (name: string): Effect.Effect<string | null> => {
+    return Effect.sync(() => {
+      calls.push(name);
+      return values.get(name) ?? null;
+    });
+  };
+  return { values, calls, get };
+}
+
 type StoreEffect<A> = Effect.Effect<A, StoreFailureShape>;
 
 export interface WriteRecord {
@@ -231,6 +263,8 @@ const ERROR_CLASSES = new Set([
   'config',
   'storage',
   'internal',
+  // Since docs/decisions/0015, rule 7.
+  'credential_missing',
 ]);
 const SOURCE_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
