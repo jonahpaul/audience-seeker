@@ -1,0 +1,69 @@
+{
+  "events": [
+    {
+      "access_class": "unknown",
+      "change_history": [],
+      "city": null,
+      "created_from": "ev-3c5e7a9b1d2f4a6c8e0b2d4f",
+      "date": "2027-01",
+      "event_class": "unknown",
+      "event_url": null,
+      "evidence": [
+        "ev-3c5e7a9b1d2f4a6c8e0b2d4f"
+      ],
+      "first_seen": "2026-12-01",
+      "id": "evt-0f4e2d6c8a1b3957e0c2a4b6",
+      "livestream_url": null,
+      "merged_ids": [],
+      "organizer": null,
+      "possible_duplicate_of": [],
+      "registration_state": "unknown",
+      "registration_url": null,
+      "score": 0,
+      "start_time": null,
+      "status": "lead_only",
+      "time_zone": null,
+      "title": "Quay lantern walk — winter",
+      "venue": null
+    },
+    {
+      "access_class": "registration_required",
+      "change_history": [
+        {
+          "field": "date",
+          "from": "2026-12",
+          "on": "2026-11-20",
+          "to": "2026-12-14"
+        }
+      ],
+      "city": "Harborvale",
+      "created_from": "ev-0d110f91059f347f9c54c102",
+      "date": "2026-12-14",
+      "event_class": "nonprofit_civic",
+      "event_url": "https://rowing.harborvale.example/events/festival-talk",
+      "evidence": [
+        "ev-0d110f91059f347f9c54c102",
+        "ev-a93d8aa1cb410e780d47dfc7"
+      ],
+      "first_seen": "2026-11-02",
+      "id": "evt-1a2b3c4d5e6f708192a3b4c5",
+      "livestream_url": null,
+      "merged_ids": [
+        "evt-5c6d7e8f9a0b1c2d3e4f5a6b"
+      ],
+      "organizer": "Harborvale Rowing Club",
+      "possible_duplicate_of": [
+        "evt-9e8d7c6b5a4f3e2d1c0b9a87"
+      ],
+      "registration_state": "open",
+      "registration_url": "https://tickets.harborvale.example/festival-talk",
+      "score": 55,
+      "start_time": "19:00",
+      "status": "probable",
+      "time_zone": "Etc/GMT-10",
+      "title": "Harbor festival talk",
+      "venue": "Lantern Hall"
+    }
+  ],
+  "version": 1
+}

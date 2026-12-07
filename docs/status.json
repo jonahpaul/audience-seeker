@@ -68,7 +68,8 @@
       "id": 8,
       "phase": 2,
       "name": "Identity, matching and scoring contracts",
-      "status": "not_started"
+      "status": "in_progress",
+      "evidence": ["docs/decisions/0017-event-records-and-identity.md"]
     },
     {
       "id": 9,
@@ -202,26 +203,42 @@
     {
       "id": "C04",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0017-event-records-and-identity.md",
+        "tests/unit/events.record.test.ts",
+        "tests/property/events.property.test.ts"
+      ]
     },
     {
       "id": "C05",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0017-event-records-and-identity.md",
+        "tests/unit/events.update.test.ts",
+        "tests/property/events.property.test.ts"
+      ]
     },
     {
       "id": "C06",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0017-event-records-and-identity.md",
+        "tests/unit/events.merge.test.ts",
+        "tests/property/events.property.test.ts"
+      ]
     },
     {
       "id": "C07",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0017-event-records-and-identity.md",
+        "tests/unit/events.file.test.ts",
+        "tests/property/events.property.test.ts"
+      ]
     },
     {
       "id": "C08",
@@ -271,7 +288,7 @@
       "id": "C13",
       "phase": 2,
       "status": "in_progress",
-      "evidence": ["tests/integration/run.test.ts"]
+      "evidence": ["tests/integration/run.test.ts", "tests/unit/events.file.test.ts"]
     },
     {
       "id": "C14",

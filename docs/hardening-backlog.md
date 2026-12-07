@@ -49,3 +49,11 @@ Findings from reviews that do not affect the first working collector and are def
 - **A waiting rendered run can be replaced** (`.github/workflows/collect-rendered.yml`; review of 0013 part B). The two collection workflows share one concurrency group, which keeps only one waiting run. If a rendered run is waiting behind a feed run, the next feed trigger replaces it and that slot's render is lost until the next of the four daily runs.
 - **Dependency code and the deploy key share a machine** (`.github/workflows/collect.yml`; 0007). The key is absent while dependency code runs, but that code has administrator rights on a hosted runner and could tamper with the scripts the later keyed step runs, or leave a process behind. Full separation needs a second job on a fresh machine, or a container for the collection step.
 - **Workflow rule test, forms it misses** (`tests/tooling/workflows.test.ts`; review of 0007): `vpx`, `node_modules/.bin` and `shell:` are not treated as dependency code; `toJSON(secrets)`, `secrets['NAME']` and `secrets: inherit` are not seen as secret references; `set -e -x`, `bash -x` and `sh -x` are not seen as tracing; `format('{0}', inputs.x)` and `inputs['x']` inside a `run:` are not seen as interpolation.
+
+## Event history order after a merge (0017)
+
+`mergeEvents` sorts the joined history by date, field and values, and drops exact repeats. When one field changed more than once on one day, the entries can read out of order after a merge, and a value that went A, B, A, B loses its last step. The record's current values are right; only the history is affected. A fix needs an order that survives a merge, for example a per-record sequence number.
+
+## Zone names depend on the runtime's zone data (0017)
+
+`isIanaZone` asks the platform. A name accepted under one version of the zone data could be refused under another, and an events file holding it would then fail to decode. The runtime is pinned, so this can only happen on a deliberate upgrade. Check the stored zones when the runtime changes.

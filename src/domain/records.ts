@@ -82,7 +82,9 @@ const MAX_TITLE_CODE_POINTS = 200;
 const ELLIPSIS = '…';
 const MATCHES: ReadonlyArray<Evidence['match']> = ['name', 'role_title', 'keyword'];
 
-const sha256Hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+/** SHA-256 of the text's UTF-8 bytes, as 64 lowercase hex characters. */
+export const sha256Hex = (text: string): string =>
+  createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** Ascending by UTF-16 code unit: the order of the `<` operator on strings. */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -266,7 +268,7 @@ const isStoredInstant = (text: string): boolean =>
 // ---------------------------------------------------------------------------------------
 
 /** An absolute http or https URL without a user name or password, at most 2000 characters. */
-const isStorableUrl = (text: string): boolean => {
+export const isStorableUrl = (text: string): boolean => {
   if (text.length > MAX_URL_LENGTH) return false;
   const parsed = parseHttpUrl(text);
   return parsed !== null && parsed.username === '' && parsed.password === '';
@@ -320,13 +322,19 @@ const storedKeyOf = (raw: string): string | null => {
   return isUsableKey(key) ? key : null;
 };
 
-/** The cleaned title, cut to 200 code points with '…' as the last one when it was cut. */
-const titleOf = (title: string): string => {
-  const cleaned = cleanText(title);
+/**
+ * The cleaned text, cut to `limit` code points with '…' as the last one when it was cut.
+ * Shared with the event record's text (docs/decisions/0017).
+ */
+export const cutText = (text: string, limit: number): string => {
+  const cleaned = cleanText(text);
   const codePoints = Array.from(cleaned);
-  if (codePoints.length <= MAX_TITLE_CODE_POINTS) return cleaned;
-  return `${codePoints.slice(0, MAX_TITLE_CODE_POINTS - 1).join('')}${ELLIPSIS}`;
+  if (codePoints.length <= limit) return cleaned;
+  return `${codePoints.slice(0, limit - 1).join('')}${ELLIPSIS}`;
 };
+
+/** The cleaned title, cut to 200 code points with '…' as the last one when it was cut. */
+const titleOf = (title: string): string => cutText(title, MAX_TITLE_CODE_POINTS);
 
 /** 'ev-' followed by the first 24 hex characters of SHA-256 over the source id, a line feed, and the item key. */
 export const evidenceId = (source: SourceId, itemKey: string): string =>
@@ -446,7 +454,8 @@ const RECORD_KEYS: ReadonlyArray<string> = [
   'url',
 ];
 
-const ID_SHAPE = /^ev-[0-9a-f]{24}$/;
+/** The form of an evidence id. */
+export const EVIDENCE_ID_SHAPE = /^ev-[0-9a-f]{24}$/;
 const HASH_SHAPE = /^[0-9a-f]{64}$/;
 
 /** The canonical text of the evidence file. */
@@ -470,21 +479,21 @@ export const encodeEvidenceFile = (evidence: ReadonlyArray<Evidence>): string =>
     version: FILE_VERSION,
   });
 
-type StateIssues = Issues<StateIssueCode>;
+export type StateIssues = Issues<StateIssueCode>;
 
-const toStateError = (issues: StateIssues): StateError => ({
+export const toStateError = (issues: StateIssues): StateError => ({
   _tag: 'StateError',
   issues: issues.sorted(),
 });
 
 /** The error for input that is not an object, and for input that makes decoding fail. */
-const notAnObject = (): StateError => ({
+export const notAnObject = (): StateError => ({
   _tag: 'StateError',
   issues: [{ path: '', code: 'wrong_type' }],
 });
 
 /** A field that is null or a string passing `isValid`; `ok` is false after recording one issue. */
-const nullableString = (
+export const nullableString = (
   value: unknown,
   path: string,
   isValid: (text: string) => boolean,
@@ -499,7 +508,7 @@ const nullableString = (
 };
 
 /** A required string passing `isValid`, or undefined after recording one issue. */
-const checkedString = (
+export const checkedString = (
   value: unknown,
   path: string,
   isValid: (text: string) => boolean,
@@ -528,7 +537,7 @@ const decodeRecord = (
 
   if (hasUnknownKey(raw, RECORD_KEYS)) local.add(at(UNKNOWN), 'unknown_key');
 
-  let id = checkedString(field('id'), at('id'), (text) => ID_SHAPE.test(text), local);
+  let id = checkedString(field('id'), at('id'), (text) => EVIDENCE_ID_SHAPE.test(text), local);
   if (id !== undefined) {
     if (seenIds.has(id)) {
       local.add(at('id'), 'duplicate_id');
