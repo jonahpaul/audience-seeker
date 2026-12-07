@@ -244,12 +244,22 @@ const EVENT_FIELDS: Readonly<Record<string, EventFields>> = {
   source_failed: { required: ['source', 'adapter', 'error_class'], optional: ['duration_ms'] },
   run_finished: {
     required: [],
-    optional: ['sources', 'failed', 'items', 'matched', 'stored', 'duration_ms'],
+    // 'too_old' since docs/decisions/0016, rule 8.
+    optional: ['sources', 'failed', 'items', 'matched', 'stored', 'too_old', 'duration_ms'],
   },
   log_rejected: { required: [], optional: [] },
 };
 
-const COUNT_FIELDS = new Set(['sources', 'items', 'matched', 'stored', 'failed', 'duration_ms']);
+const COUNT_FIELDS = new Set([
+  'sources',
+  'items',
+  'matched',
+  'stored',
+  'failed',
+  'duration_ms',
+  // Since docs/decisions/0016, rule 8.
+  'too_old',
+]);
 // 'rendered-page' since docs/decisions/0013, rule 7.
 const ADAPTERS = new Set(['json-api', 'feed', 'page', 'rendered-page']);
 const ERROR_CLASSES = new Set([

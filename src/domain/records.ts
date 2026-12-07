@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { Result } from 'effect';
 
 import { encodeCanonical } from './canonical.js';
-import type { Source, SourceAuthority, SourceId } from './config.js';
+import { MAX_AGE_DAYS_LIMIT, type Source, type SourceAuthority, type SourceId } from './config.js';
 import { isRealDate, localDate } from './dates.js';
 import {
   ABSENT,
@@ -232,6 +232,29 @@ const readInstant = (text: string): { readonly millis: number; readonly utc: str
   // has no stored form, so it is unknown.
   const utc = new Date(millis).toISOString();
   return STORED_INSTANT.test(utc) ? { millis, utc } : null;
+};
+
+const DAY_MILLIS = 86_400_000;
+
+/**
+ * True when an entry is too old for its source's age limit (docs/decisions/0016, rules 2 and 3):
+ * its publication instant, read exactly as the record reads it, lies more than `maxAgeDays` x
+ * 24 h before `startMillis`. An entry exactly that old, or dated after the start, is not too old.
+ * No date, or one that cannot be read, is never too old (C02). A limit that is not a whole
+ * number from 1 to 3650 (a hand-built source; the decoder admits no other), or a start that is
+ * not a safe integer, drops nothing.
+ */
+export const isTooOld = (
+  publishedAt: string | null,
+  maxAgeDays: number,
+  startMillis: number,
+): boolean => {
+  if (!Number.isInteger(maxAgeDays) || maxAgeDays < 1 || maxAgeDays > MAX_AGE_DAYS_LIMIT) {
+    return false;
+  }
+  if (!Number.isSafeInteger(startMillis) || publishedAt === null) return false;
+  const instant = readInstant(publishedAt);
+  return instant !== null && instant.millis < startMillis - maxAgeDays * DAY_MILLIS;
 };
 
 /** True for a stored instant: exactly 'YYYY-MM-DDTHH:mm:ss.sssZ' naming a real instant. */

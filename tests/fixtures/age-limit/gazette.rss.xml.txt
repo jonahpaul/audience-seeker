@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented feed for the age-limit tests (docs/decisions/0016). Every name, place and address is made up. -->
+<!-- The run starts at 2026-03-14T20:00:00Z; with a 30-day limit the edge is Thu, 12 Feb 2026 20:00:00 GMT. -->
+<rss version="2.0">
+  <channel>
+    <title>Wrenhollow Gazette</title>
+    <link>https://gazette.wrenhollow.example/</link>
+    <description>Invented village news for tests.</description>
+    <item>
+      <title>Mara Quill opens the seed library</title>
+      <link>https://gazette.wrenhollow.example/2026/r01</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r01</guid>
+      <pubDate>Fri, 13 Mar 2026 08:00:00 GMT</pubDate>
+      <description>Seeds may be borrowed on Saturdays.</description>
+    </item>
+    <item>
+      <title>Mara Quill at the winter fair</title>
+      <link>https://gazette.wrenhollow.example/2026/r02</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r02</guid>
+      <pubDate>Mon, 05 Jan 2026 09:00:00 GMT</pubDate>
+      <description>Roast chestnuts by the pond.</description>
+    </item>
+    <item>
+      <title>Mara Quill names the new ferry</title>
+      <link>https://gazette.wrenhollow.example/2026/r03</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r03</guid>
+      <pubDate>Thu, 12 Feb 2026 20:00:00 GMT</pubDate>
+      <description>The ferry is called Heron.</description>
+    </item>
+    <item>
+      <title>Mara Quill thanks the lifeboat crew</title>
+      <link>https://gazette.wrenhollow.example/2026/r04</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r04</guid>
+      <pubDate>Thu, 12 Feb 2026 19:59:59 GMT</pubDate>
+      <description>Tea at the boat shed.</description>
+    </item>
+    <item>
+      <title>Mara Quill to judge the April regatta</title>
+      <link>https://gazette.wrenhollow.example/2026/r05</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r05</guid>
+      <pubDate>Thu, 02 Apr 2026 10:00:00 GMT</pubDate>
+      <description>Entries close a week before.</description>
+    </item>
+    <item>
+      <title>Mara Quill visits the mill</title>
+      <link>https://gazette.wrenhollow.example/2026/r06</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r06</guid>
+      <description>The wheel turns again.</description>
+    </item>
+    <item>
+      <title>Mara Quill reads at the library</title>
+      <link>https://gazette.wrenhollow.example/2026/r07</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r07</guid>
+      <pubDate>not long ago</pubDate>
+      <description>Stories for children.</description>
+    </item>
+    <item>
+      <title>Gorse clearing on Beacon Hill</title>
+      <link>https://gazette.wrenhollow.example/2026/r08</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r08</guid>
+      <pubDate>Mon, 01 Dec 2025 07:30:00 GMT</pubDate>
+      <description>Volunteers meet at the stile.</description>
+    </item>
+    <item>
+      <title>Bus stop moved to Kiln Street</title>
+      <link>https://gazette.wrenhollow.example/2026/r09</link>
+      <guid isPermaLink="false">tag:gazette.wrenhollow.example,2026:r09</guid>
+      <pubDate>Wed, 11 Mar 2026 12:00:00 GMT</pubDate>
+      <description>From Monday onwards.</description>
+    </item>
+  </channel>
+</rss>

@@ -9,7 +9,8 @@
       "url": "https://news.harborvale.example/feed.xml",
       "cadence_minutes": 30,
       "authority": "major_news",
-      "role_titles_apply": false
+      "role_titles_apply": false,
+      "max_age_days": 30
     },
     {
       "id": "src-002",

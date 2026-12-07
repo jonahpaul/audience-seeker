@@ -71,6 +71,12 @@ export interface Source {
    * logged, never stored.
    */
   readonly alsoMatch?: ReadonlyArray<string>;
+  /**
+   * The age limit of the source's entries, in days of 24 hours, from 1 to 3650
+   * (docs/decisions/0016): an entry published longer ago than this before the run's start is
+   * dropped unsaved. Any adapter and any authority. Never logged.
+   */
+  readonly maxAgeDays?: number;
 }
 
 /**
@@ -180,6 +186,7 @@ const SOURCE_KEYS: ReadonlyArray<string> = [
   'page',
   'render',
   'also_match',
+  'max_age_days',
 ];
 const JSON_KEYS: ReadonlyArray<string> = [
   'items',
@@ -218,6 +225,8 @@ const CREDENTIAL_PARAM_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const KEY_PLACEHOLDER = '{key}';
 const MAX_TICK_MINUTES = 1440;
 const MAX_CADENCE_MINUTES = 10080;
+/** The longest age limit of a source's entries, in days (docs/decisions/0016, rule 1). */
+export const MAX_AGE_DAYS_LIMIT = 3650;
 
 /** Words of a query parameter name that mark it as carrying a credential. */
 const CREDENTIAL_WORDS: ReadonlySet<string> = new Set([
@@ -970,6 +979,17 @@ const decodeSource = (
     }
   }
 
+  // An age limit for the source's entries (docs/decisions/0016, rule 1): optional, on any
+  // adapter and authority, a whole number of days from 1 to 3650.
+  const rawMaxAge = own(raw, 'max_age_days');
+  let maxAgeDays: number | undefined;
+  if (rawMaxAge !== ABSENT) {
+    if (typeof rawMaxAge !== 'number') local.add(at('max_age_days'), 'wrong_type');
+    else if (!isPositiveIntegerUpTo(rawMaxAge, MAX_AGE_DAYS_LIMIT)) {
+      local.add(at('max_age_days'), 'invalid_value');
+    } else maxAgeDays = rawMaxAge;
+  }
+
   for (const issue of local.sorted()) issues.add(issue.path, issue.code);
   if (
     !local.isEmpty ||
@@ -1002,6 +1022,7 @@ const decodeSource = (
     ...(page === undefined ? {} : { page }),
     ...(render === undefined ? {} : { render }),
     ...(alsoMatch === undefined ? {} : { alsoMatch }),
+    ...(maxAgeDays === undefined ? {} : { maxAgeDays }),
   };
 };
 

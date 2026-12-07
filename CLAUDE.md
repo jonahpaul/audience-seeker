@@ -80,7 +80,7 @@ Consequential means schema, identity, matching, scoring, persistence, error hand
 These come from the spec's C01–C24 contract matrix (§4.3):
 
 - **Public logs.** Workflow logs are world-readable. Emit only counts, opaque source IDs, durations, adapter types and error classes, through the one allow-listed logger (C16).
-- **Data minimization.** Items that don't match the configured subject are discarded unsaved. For matches, store the excerpt and a hash, not the page (C18).
+- **Data minimization.** Items that don't match the configured subject are discarded unsaved. For matches, store the excerpt and a hash, not the page (C18). A source may set `max_age_days`: an entry published longer ago than that is dropped before matching, and an entry with no readable date is always kept (decision 0016).
 - **Source lifecycle.** Only `active` sources inside their configured dates are fetched (C17). A source is due in the first run of each cadence slot: the run compares the injected Clock with the source's stored `checked` time, so a late or missing run is made up by the next one (decision 0009). `checked` moves only when the source gave a usable answer, or answered "slow down" (status 429, logged as `rate_limited`): that source waits for its next slot, while every other failed source is retried by the next run (decision 0012).
 - **Unknowns stay unknown.** Unknown dates, times and venues are kept as unknown, never filled in (C02, C10). A malformed or failed source must look different from a successful empty result, and it must not wipe valid previous state (C08, C09, C11).
 - **Leads are not confirmations.** A permit or a third party's claim never becomes a confirmed event on its own (C03). Evidence is required.

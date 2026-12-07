@@ -41,6 +41,7 @@ export interface LogFields {
   readonly stored?: number;
   readonly failed?: number;
   readonly duration_ms?: number;
+  readonly too_old?: number; // entries dropped by an age limit (docs/decisions/0016, rule 8)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -83,7 +84,8 @@ const ROWS: Readonly<
   source_failed: { required: ['source', 'adapter', 'error_class'], optional: ['duration_ms'] },
   run_finished: {
     required: [],
-    optional: ['sources', 'failed', 'items', 'matched', 'stored', 'duration_ms'],
+    // 'too_old' since docs/decisions/0016, rule 8.
+    optional: ['sources', 'failed', 'items', 'matched', 'stored', 'too_old', 'duration_ms'],
   },
   log_rejected: { required: [], optional: [] },
 };
@@ -137,6 +139,7 @@ const RENDERERS: ReadonlyMap<string, Render> = new Map<FieldKey, Render>([
   ['source', sourceId],
   ['sources', count],
   ['stored', count],
+  ['too_old', count],
 ]);
 
 /** Every key, `event` included, in ascending order: the order of the output line. */
@@ -151,6 +154,7 @@ const KEY_ORDER: ReadonlyArray<string> = [
   'source',
   'sources',
   'stored',
+  'too_old',
 ];
 
 // ---------------------------------------------------------------------------------------

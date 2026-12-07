@@ -129,6 +129,10 @@ const EXAMPLE_RENDERED = {
   render: { waitFor: 'table.list tr.entry' },
 };
 
+// docs/decisions/0016: the example's feed source src-001 carries "max_age_days": 30. Spread in
+// the same way so this file compiles before Source gains maxAgeDays.
+const EXAMPLE_MAX_AGE = { maxAgeDays: 30 };
+
 describe('the example file (criterion 1)', () => {
   const expected: SourcesConfig = {
     tickMinutes: 30,
@@ -142,6 +146,7 @@ describe('the example file (criterion 1)', () => {
         cadenceMinutes: 30,
         authority: 'major_news',
         roleTitlesApply: false,
+        ...EXAMPLE_MAX_AGE,
       },
       {
         id: asSourceId('src-002'),

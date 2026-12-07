@@ -324,7 +324,10 @@
         "tests/unit/records.evidence.test.ts",
         "tests/unit/subject.excerpt.test.ts",
         "tests/integration/run.keywords.test.ts",
-        "tests/integration/run.keywords.extra.test.ts"
+        "tests/integration/run.keywords.extra.test.ts",
+        "docs/decisions/0016-item-age-limit.md",
+        "tests/integration/run.age-limit.test.ts",
+        "tests/unit/config.age-limit.test.ts"
       ]
     },
     {

@@ -38,6 +38,8 @@ export const SOURCE_KEYS: ReadonlyArray<string> = [
   'render',
   // 'also_match' since docs/decisions/0014.
   'also_match',
+  // 'max_age_days' since docs/decisions/0016.
+  'max_age_days',
 ];
 
 /** The keys of the `json` object of a json-api source (docs/decisions/0008 and 0010). */

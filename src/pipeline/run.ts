@@ -34,6 +34,10 @@
 //   the fetcher beside the address, never in it. No value is `credential_missing`: no request,
 //   state kept, check time not moved. Without the service the source fails with `internal`. An
 //   answer that repeats the value is `malformed` and nothing of it is kept.
+// - On a source with an age limit (docs/decisions/0016), an entry whose known publication
+//   instant lies more than the limit before this run's start on the Clock is dropped before
+//   the subject match and only counted. It can neither add nor change a record. The checks
+//   that refuse a whole answer still see every entry, and a refused answer counts nothing.
 // - Only the logger prints, and only counts, source ids, adapter types and error classes. A
 //   RunFailure is a class alone. Nothing configured or fetched reaches either, and neither the
 //   name of a credential's variable or parameter nor its value does.
@@ -73,6 +77,7 @@ import {
   encodeEvidenceFile,
   type Evidence,
   type FeedItem,
+  isTooOld,
   makeEvidence,
   mergeEvidence,
 } from '../domain/records.js';
@@ -92,6 +97,7 @@ export interface RunSummary {
   readonly items: number; // parsed
   readonly matched: number; // mentioned the subject
   readonly stored: number; // added or changed
+  readonly tooOld?: number; // dropped by an age limit (docs/decisions/0016); only when above zero
 }
 
 export interface RunFailure {
@@ -191,6 +197,7 @@ interface SourceResult {
   readonly outcome: RunOutcome;
   readonly errorClass: ErrorClass | null; // set when the outcome is not 'ok'
   readonly items: number;
+  readonly tooOld: number; // of `items`, dropped by the source's age limit (0016)
   readonly records: ReadonlyArray<Evidence>;
   // Set when the outcome is 'ok', and for a `rate_limited` failure (docs/decisions/0012):
   // the source gets this run's check time with these validators. Null: kept as is.
@@ -201,6 +208,7 @@ const failedWith = (errorClass: ErrorClass): SourceResult => ({
   outcome: errorClass === 'malformed' ? 'malformed' : 'failed',
   errorClass,
   items: 0,
+  tooOld: 0,
   records: [],
   markers: null,
 });
@@ -223,6 +231,7 @@ interface SourceContext {
   readonly config: SourcesConfig;
   readonly subject: SubjectConfig;
   readonly today: string;
+  readonly startedAt: number; // the run's start on the injected Clock, for the age limit (0016)
   readonly stored: SourceMarkers | undefined;
 }
 
@@ -284,25 +293,39 @@ const readingOf = (source: Source): Reading | null => {
   return { _tag: 'Paged', mapping, maxPages };
 };
 
-/** The result of a usable answer: the records of the items that mention the subject. */
+/** The record of an item, or null when it does not mention the subject. */
+const recordOf = (item: FeedItem, source: Source, context: SourceContext): Evidence | null =>
+  makeEvidence({
+    item,
+    source,
+    subject: context.subject,
+    timeZone: context.config.timeZone,
+    today: context.today,
+  });
+
+/**
+ * The result of a usable answer: the records of the items that mention the subject. An item
+ * that is too old for the source's age limit is dropped first, before the subject match, and
+ * only counted (docs/decisions/0016, rule 4); so it can neither add nor change a record.
+ */
 const okWith = (
   source: Source,
   items: ReadonlyArray<FeedItem>,
   context: SourceContext,
   markers: NewMarkers,
 ): SourceResult => {
+  const limit = source.maxAgeDays;
   const records: Array<Evidence> = [];
+  let tooOld = 0;
   for (const item of items) {
-    const record = makeEvidence({
-      item,
-      source,
-      subject: context.subject,
-      timeZone: context.config.timeZone,
-      today: context.today,
-    });
+    if (limit !== undefined && isTooOld(item.publishedAt, limit, context.startedAt)) {
+      tooOld += 1;
+      continue;
+    }
+    const record = recordOf(item, source, context);
     if (record !== null) records.push(record);
   }
-  return { outcome: 'ok', errorClass: null, items: items.length, records, markers };
+  return { outcome: 'ok', errorClass: null, items: items.length, tooOld, records, markers };
 };
 
 type Credential = NonNullable<FetchRequest['credential']>;
@@ -412,7 +435,7 @@ const processAnswer = (
     if (response._tag === 'NotModified') {
       // The stored validators stay; the check time still moves.
       const markers = keptMarkers(context);
-      return { outcome: 'ok', errorClass: null, items: 0, records: [], markers };
+      return { outcome: 'ok', errorClass: null, items: 0, tooOld: 0, records: [], markers };
     }
     // An answer that repeats the credential is refused whole, its validators included, so the
     // value can reach no record, marker, digest or dashboard (docs/decisions/0015, rule 5).
@@ -428,15 +451,23 @@ const processAnswer = (
     if (Result.isFailure(parsed)) return failedWith('malformed');
     // The fields as read, after JSON escapes and entities are decoded, are checked as well.
     if (repeats !== null && anyItemRepeats(parsed.success, repeats)) return failedWith('malformed');
-    const result = okWith(source, parsed.success, context, {
+    // And every field of every record exactly as it would be stored, after cleaning. The records
+    // of entries that the age limit drops are looked at too (docs/decisions/0016, rule 7).
+    if (repeats !== null) {
+      const all = parsed.success.map((item) => recordOf(item, source, context));
+      if (
+        anyRecordRepeats(
+          all.filter((record) => record !== null),
+          repeats,
+        )
+      ) {
+        return failedWith('malformed');
+      }
+    }
+    return okWith(source, parsed.success, context, {
       etag: response.etag,
       lastModified: response.lastModified,
     });
-    // And every field of every record exactly as it would be stored, after cleaning.
-    if (repeats !== null && anyRecordRepeats(result.records, repeats)) {
-      return failedWith('malformed');
-    }
-    return result;
   });
 
 // ---------------------------------------------------------------------------------------
@@ -754,12 +785,14 @@ const collect = (
     let failed = 0;
     let items = 0;
     let matched = 0;
+    let tooOld = 0;
     for (const source of selected) {
       const result = yield* processSource(source, {
         fetcher,
         config,
         subject,
         today,
+        startedAt,
         stored: storedMarkers.get(source.id),
       });
       outcomes.push({ source: source.id, outcome: result.outcome });
@@ -773,6 +806,7 @@ const collect = (
         });
       }
       items += result.items;
+      tooOld += result.tooOld;
       matched += result.records.length;
       incoming.push(...result.records);
       if (result.markers !== null) markerUpdates.push([source.id, result.markers]);
@@ -823,6 +857,8 @@ const collect = (
       items,
       matched,
       stored: merged.added.length + merged.changed.length,
+      // Only when an entry was dropped, so a run without one is as before (0016, rule 8).
+      ...(tooOld > 0 ? { tooOld } : {}),
     };
     const finishedAt = yield* Clock.currentTimeMillis;
     yield* log({
@@ -832,6 +868,7 @@ const collect = (
       items: summary.items,
       matched: summary.matched,
       stored: summary.stored,
+      ...(tooOld > 0 ? { too_old: tooOld } : {}),
       duration_ms: safeDuration(finishedAt - startedAt),
     });
     return summary;
