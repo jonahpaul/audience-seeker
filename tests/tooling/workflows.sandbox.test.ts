@@ -235,9 +235,12 @@ describe('0013, sandbox: the real workflow files', () => {
     });
   }
 
+  // Each general rule is told the file's name (0015, part B, review: the environment rule).
   it('rule 6: the existing rules still hold for collect-rendered.yml', () => {
     const source = REAL.get('collect-rendered.yml') ?? '';
-    for (const [name, rule] of GENERAL_RULES) expect(rule(source), name).toEqual([]);
+    for (const [name, rule] of GENERAL_RULES) {
+      expect(rule(source, 'collect-rendered.yml'), name).toEqual([]);
+    }
     expect(collectJobRule(source), 'one job, collect').toEqual([]);
     expect(collectStepRule(source), 'the collect step').toEqual([]);
     expect(wiringProblems(source, WRAPPER), 'the publish wiring').toEqual([]);
@@ -245,7 +248,7 @@ describe('0013, sandbox: the real workflow files', () => {
 
   it('rule 6: the existing rules still hold for ci.yml', () => {
     const source = REAL.get('ci.yml') ?? '';
-    for (const [name, rule] of GENERAL_RULES) expect(rule(source), name).toEqual([]);
+    for (const [name, rule] of GENERAL_RULES) expect(rule(source, 'ci.yml'), name).toEqual([]);
   });
 });
 
@@ -513,7 +516,7 @@ describe('0013, sandbox: each rule fails when it is broken', () => {
 describe('0013, sandbox, rule 6: the existing rules accept the invented set with the step', () => {
   for (const [file, source] of SAMPLES) {
     it(`${file}: every general rule`, () => {
-      for (const [name, rule] of GENERAL_RULES) expect(rule(source), name).toEqual([]);
+      for (const [name, rule] of GENERAL_RULES) expect(rule(source, file), name).toEqual([]);
     });
   }
 

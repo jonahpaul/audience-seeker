@@ -510,9 +510,10 @@ describe(`0013 criterion 6: ${RENDERED_NAME} follows the first workflow`, () => 
     ...GENERAL_RULES,
     ['the step that runs vp run collect holds no secret', collectStepRule] as const,
   ]) {
+    // Told the file's name (0015, part B, review: the environment rule needs it).
     it(`${RENDERED_NAME}: ${name}`, () => {
       const { rendered } = real();
-      expect(rule(rendered)).toEqual([]);
+      expect(rule(rendered, RENDERED_NAME)).toEqual([]);
     });
   }
 
@@ -625,7 +626,8 @@ const SAMPLE_RENDERED = sample(
 
 const ALL_RULES: PairRule = (rendered, feed, wrapper) => [
   ...PAIR_RULES.flatMap(([, rule]) => rule(rendered, feed, wrapper)),
-  ...GENERAL_RULES.flatMap(([, rule]) => rule(rendered)),
+  // The rendered sample stands for collect-rendered.yml (0015, part B, review).
+  ...GENERAL_RULES.flatMap(([, rule]) => rule(rendered, RENDERED_NAME)),
   ...collectStepRule(rendered),
   ...feedProblems(feed),
 ];

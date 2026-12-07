@@ -357,7 +357,8 @@
         "tests/integration/run.credential.test.ts",
         "tests/unit/fetcher-live.credential.test.ts",
         "tests/unit/credentials-live.test.ts",
-        "tests/tooling/credentials-env.extra.test.ts"
+        "tests/tooling/credentials-env.extra.test.ts",
+        "tests/tooling/workflows.source-keys.test.ts"
       ]
     },
     {
@@ -373,7 +374,8 @@
         "tests/integration/run.credential.test.ts",
         "tests/unit/fetcher-live.credential.test.ts",
         "tests/unit/credentials-live.test.ts",
-        "tests/tooling/credentials-env.extra.test.ts"
+        "tests/tooling/credentials-env.extra.test.ts",
+        "tests/tooling/workflows.source-keys.test.ts"
       ]
     },
     {

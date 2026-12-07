@@ -8,6 +8,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { SOURCE_KEY_NAMES } from './source-keys.js';
+
 export const WORKFLOWS = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
 
 export interface Line {
@@ -115,7 +117,89 @@ export const at = (lines: ReadonlyArray<Line>, index: number | undefined): strin
   return `line ${lines[index ?? -1]?.number ?? '?'}`;
 };
 
-export type Rule = (source: string) => ReadonlyArray<string>;
+/**
+ * A rule over one workflow's text. `file` is the file's name in .github/workflows/; only the
+ * exception of 0015, part B, looks at it, and a rule called without it applies no exception.
+ */
+export type Rule = (source: string, file?: string) => ReadonlyArray<string>;
+
+// 0015, part B: the one workflow file whose collect step may hold the source keys.
+export const SOURCE_KEY_FILE = 'collect.yml';
+
+const SOURCE_KEY_ENTRY = /^([A-Za-z0-9_]+):\s+\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}$/;
+
+/**
+ * 0015, part B: line `index` is `SOURCE_KEY_n: ${{ secrets.SOURCE_KEY_n }}`, one of the four
+ * names under its own name, the whole value of an entry of a step's own `env:` block, and not
+ * continued on deeper lines. Nothing around the expression, no other name on either side.
+ */
+export const isSourceKeyEntry = (lines: ReadonlyArray<Line>, index: number): boolean => {
+  const line = lines[index];
+  if (line?.kind !== 'node' || line.indent !== 10) return false;
+  const match = SOURCE_KEY_ENTRY.exec(withoutComment(line));
+  const name = match?.[1] ?? '';
+  const names: ReadonlyArray<string> = SOURCE_KEY_NAMES;
+  if (match === null || match[2] !== name || !names.includes(name)) return false;
+  const continued = lines.some((other) => other.owner === index && other.text !== '');
+  if (continued) return false;
+  const chain = chainOf(lines, index);
+  return (
+    chain[0] === '8:env:' &&
+    chain[1]?.startsWith('6:- ') === true &&
+    chain[2] === '4:steps:' &&
+    chain[3]?.startsWith('2:') === true &&
+    chain[4] === '0:jobs:'
+  );
+};
+
+/** 0015, part B, review: `secrets` as a word, in any letter case. */
+const SECRET_WORD = /\bsecrets\b/i;
+
+/**
+ * 0015, part B, review: the line refers to a secret. Outside YAML comment lines, any `secrets`
+ * word does (`secrets.X`, `secrets['X']`, `toJSON(secrets)`, `secrets: inherit`); a comment line
+ * still counts when it names `secrets.`, as before the review.
+ */
+export const isSecretLine = (line: Line | undefined): boolean => {
+  if (line === undefined || line.kind === 'blank') return false;
+  if (line.kind === 'comment') return line.text.includes('secrets.');
+  return SECRET_WORD.test(line.text);
+};
+
+/** The steps of the file whose script runs (or names) `vp run collect`. */
+const collectorsOf = (
+  lines: ReadonlyArray<Line>,
+  steps: ReadonlyArray<ReadonlyArray<number>>,
+): ReadonlyArray<ReadonlyArray<number>> => {
+  return steps.filter((step) => runText(lines, step).includes('vp run collect'));
+};
+
+/**
+ * 0015, part B: in collect.yml only, the source-key entries of the step that collects. 0015, part
+ * B, review: only when exactly one step of the file runs the collector, so that a second step
+ * that merely names `vp run collect` gets no exemption, whatever other rules count.
+ */
+const sourceKeyExemption = (
+  lines: ReadonlyArray<Line>,
+  step: ReadonlyArray<number>,
+  file: string | undefined,
+  collectors: ReadonlyArray<ReadonlyArray<number>>,
+): ReadonlySet<number> => {
+  const sole = collectors.length === 1 && collectors[0] === step;
+  if (file !== SOURCE_KEY_FILE || !sole) return new Set();
+  return new Set(step.filter((index) => isSourceKeyEntry(lines, index)));
+};
+
+/** The step holds a secret on a line other than an exempted source-key entry. */
+const holdsOtherSecret = (
+  lines: ReadonlyArray<Line>,
+  step: ReadonlyArray<number>,
+  file: string | undefined,
+  collectors: ReadonlyArray<ReadonlyArray<number>>,
+): boolean => {
+  const exempt = sourceKeyExemption(lines, step, file, collectors);
+  return step.some((index) => !exempt.has(index) && isSecretLine(lines[index]));
+};
 
 /** Top-level `permissions:` is exactly `contents: read`; no job sets its own. */
 export const permissionsRule: Rule = (source) => {
@@ -136,12 +220,15 @@ export const permissionsRule: Rule = (source) => {
   return found;
 };
 
-/** Every `secrets.` reference is inside a step's `env:` block, never at workflow or job level. */
+/**
+ * Every `secrets.` reference is inside a step's `env:` block, never at workflow or job level.
+ * 0015, part B, review: any `secrets` word outside a comment line counts as a reference.
+ */
 export const secretsRule: Rule = (source) => {
   const lines = parse(source);
   const found: Array<string> = [];
   for (const [index, line] of lines.entries()) {
-    if (line.kind === 'comment' || !line.text.includes('secrets.')) continue;
+    if (line.kind === 'comment' || !SECRET_WORD.test(line.text)) continue;
     const context = contextOf(lines, index);
     const chain = chainOf(lines, context);
     const inStepEnv =
@@ -227,13 +314,19 @@ export const debugRule: Rule = (source) => {
 
 export const DEPENDENCY_CODE = /\b(vp|pnpm|npm|npx|node|corepack)\b/;
 
-/** A step whose script runs dependency code holds no secret. */
-export const dependencyStepRule: Rule = (source) => {
+/**
+ * A step whose script runs dependency code holds no secret. 0015, part B: one exception, in
+ * collect.yml only (`file`), for the step that runs `vp run collect`: it may hold the source keys,
+ * each as `SOURCE_KEY_n: ${{ secrets.SOURCE_KEY_n }}` in its own `env:` (isSourceKeyEntry).
+ */
+export const dependencyStepRule: Rule = (source, file) => {
   const lines = parse(source);
   const found: Array<string> = [];
-  for (const step of stepsOf(lines)) {
+  const steps = stepsOf(lines);
+  const collectors = collectorsOf(lines, steps);
+  for (const step of steps) {
     const runsCode = DEPENDENCY_CODE.test(runText(lines, step));
-    const holdsSecret = stepText(lines, step).includes('secrets.');
+    const holdsSecret = holdsOtherSecret(lines, step, file, collectors);
     if (runsCode && holdsSecret) found.push(`${at(lines, step[0])}: dependency code with a secret`);
   }
   return found;
@@ -259,18 +352,126 @@ export const collectJobRule: Rule = (source) => {
   return found;
 };
 
-/** collect.yml: a step runs `vp run collect`, and no such step holds a secret. */
-export const collectStepRule: Rule = (source) => {
+/**
+ * collect.yml: a step runs `vp run collect`, and no such step holds a secret. 0015, part B: in
+ * collect.yml only (`file`), the source keys are the exception, each as
+ * `SOURCE_KEY_n: ${{ secrets.SOURCE_KEY_n }}` in the step's own `env:` (isSourceKeyEntry).
+ */
+export const collectStepRule: Rule = (source, file) => {
   const lines = parse(source);
   const found: Array<string> = [];
-  let collects = false;
-  for (const step of stepsOf(lines)) {
-    if (!runText(lines, step).includes('vp run collect')) continue;
-    collects = true;
-    const holdsSecret = stepText(lines, step).includes('secrets.');
+  const collectors = collectorsOf(lines, stepsOf(lines));
+  for (const step of collectors) {
+    const holdsSecret = holdsOtherSecret(lines, step, file, collectors);
     if (holdsSecret) found.push(`${at(lines, step[0])}: the collect step holds a secret`);
   }
-  if (!collects) found.push('no step runs vp run collect');
+  if (collectors.length === 0) found.push('no step runs vp run collect');
+  return found;
+};
+
+/** The text of a node line without its trailing comment, or a content line as it is. */
+const codeText = (line: Line): string => (line.kind === 'node' ? withoutComment(line) : line.text);
+
+/** 0015, part B, review: a key `secrets:` (as in `secrets: inherit`), outside a run script. */
+const SECRETS_KEY = /(?:^|[\s{,])secrets\s*:/i;
+
+/**
+ * 0015, part B, review: a secret is read only by its name, `secrets.NAME`. No `toJSON(secrets)`,
+ * no `secrets['NAME']` and no `secrets:` hand-over, anywhere outside comment lines.
+ */
+export const secretsByNameRule: Rule = (source) => {
+  const lines = parse(source);
+  const found: Array<string> = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.kind === 'comment' || line.kind === 'blank') continue;
+    const rest = line.text.replace(/\bsecrets\.[A-Za-z_][A-Za-z0-9_]*/gi, '');
+    if (SECRET_WORD.test(rest)) found.push(`${at(lines, index)}: secrets read other than by name`);
+  }
+  return found;
+};
+
+/** 0015, part B, review: no `secrets:` key, so no `secrets: inherit` and no hand-over. */
+export const secretsKeyRule: Rule = (source) => {
+  const lines = parse(source);
+  const found: Array<string> = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.kind === 'comment' || line.kind === 'blank' || isRunText(lines, index)) continue;
+    if (SECRETS_KEY.test(codeText(line))) found.push(`${at(lines, index)}: a secrets: key`);
+  }
+  return found;
+};
+
+/** 0015, part B, review: no job calls a reusable workflow (no `uses:` at a job's level). */
+export const jobUsesRule: Rule = (source) => {
+  const lines = parse(source);
+  const found: Array<string> = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.kind !== 'node' || line.indent !== 4 || keyOf(line) !== 'uses') continue;
+    const chain = chainOf(lines, index);
+    const onJob = chain[0]?.startsWith('2:') === true && chain[1] === '0:jobs:';
+    if (onJob) found.push(`${at(lines, index)}: a job calls a reusable workflow`);
+  }
+  return found;
+};
+
+// 0015, part B, review: the two collection workflows, whose `collect` job may name an environment.
+export const COLLECTION_FILES: ReadonlyArray<string> = ['collect.yml', 'collect-rendered.yml'];
+
+/**
+ * 0015, part B, review: `environment:` appears only as the key of the `collect` job of the two
+ * collection workflows (`file`), so no other job, and no CI job, gets the environment's secrets.
+ * Called without a file name, no environment is allowed.
+ */
+export const environmentRule: Rule = (source, file) => {
+  const lines = parse(source);
+  const found: Array<string> = [];
+  const collection = file !== undefined && COLLECTION_FILES.includes(file);
+  for (const [index, line] of lines.entries()) {
+    if (line.kind === 'comment' || line.kind === 'blank' || isRunText(lines, index)) continue;
+    if (!/(?:^|[\s{,])environment\s*:/i.test(codeText(line))) continue;
+    const chain = chainOf(lines, index);
+    const onCollectJob =
+      line.kind === 'node' &&
+      line.indent === 4 &&
+      keyOf(line) === 'environment' &&
+      chain[0] === '2:collect:' &&
+      chain[1] === '0:jobs:';
+    if (!(collection && onCollectJob)) found.push(`${at(lines, index)}: an environment here`);
+  }
+  return found;
+};
+
+const BLOCK_SCALAR = /^[|>][-+0-9]*$/;
+const ANCHOR_OR_ALIAS = /(?:^|[\s[{,])[&*][A-Za-z0-9_-]/;
+
+/**
+ * 0015, part B, review: no YAML anchor (`&name`), alias (`*name`) or merge key (`<<:`), which
+ * could copy the source-key entries to another step with no `secrets` text at the copy. Comment
+ * lines, run script text, block scalar text, quoted strings and `${{ }}` expressions are not
+ * looked at, so a quoted cron line or a shell glob does not count; the value of `run:` itself
+ * may not be an anchor or an alias.
+ */
+export const anchorRule: Rule = (source) => {
+  const lines = parse(source);
+  const found: Array<string> = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.kind === 'comment' || line.kind === 'blank') continue;
+    if (line.kind === 'node' && keyOf(line) === 'run') {
+      if (/^[&*][A-Za-z0-9_-]/.test(valueOf(line))) found.push(`${at(lines, index)}: an alias`);
+      continue;
+    }
+    if (isRunText(lines, index)) continue;
+    const owner = lines[line.owner];
+    if (line.kind === 'content' && owner !== undefined && BLOCK_SCALAR.test(valueOf(owner))) {
+      continue;
+    }
+    const text = codeText(line)
+      .replace(/\$\{\{.*?\}\}/g, '')
+      .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+    if (ANCHOR_OR_ALIAS.test(text) || /<<\s*:/.test(text)) {
+      found.push(`${at(lines, index)}: a YAML anchor, alias or merge key`);
+    }
+  }
   return found;
 };
 
@@ -283,6 +484,12 @@ export const GENERAL_RULES: ReadonlyArray<readonly [name: string, rule: Rule]> =
   ['every checkout has persist-credentials: false', checkoutRule],
   ['no set -x and no debug logging', debugRule],
   ['no secret in a step that runs dependency code', dependencyStepRule],
+  // 0015, part B, review.
+  ['secrets are read only by name', secretsByNameRule],
+  ['no secrets: key and no secrets: inherit', secretsKeyRule],
+  ['no job calls a reusable workflow', jobUsesRule],
+  ['environment only on the collect job of the two collection workflows', environmentRule],
+  ['no YAML anchor, alias or merge key', anchorRule],
 ];
 
 /** The text of `.github/workflows/<name>`, or null when the file does not exist. */

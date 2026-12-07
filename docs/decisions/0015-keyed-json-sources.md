@@ -89,7 +89,7 @@ The review found no path from the value to a log line, an error or the process's
 
 **Part A** is everything above. It changes no workflow.
 
-**Part B: the workflow.** Waits for the owner's sign-off, because it changes a rule of the first collection workflow. Today the step that runs the collector holds no secret at all. A keyed source needs its key in that step. Proposed: that step may hold up to four secrets with fixed neutral names, `SOURCE_KEY_1` to `SOURCE_KEY_4`, and nothing else; the deploy key and the repository name stay out of it exactly as now. The rule test would pin the four names and keep refusing every other secret there. The keys are free, read-only search keys: if dependency code took one, the loss is a search quota, and the key is replaced.
+**Part B: the workflow.** Approved by the owner on 2026-12-08. It changes a rule of the first collection workflow. Today the step that runs the collector holds no secret at all. A keyed source needs its key in that step. That step may hold up to four secrets with fixed neutral names, `SOURCE_KEY_1` to `SOURCE_KEY_4`, and nothing else; the deploy key and the repository name stay out of it exactly as now. The rule test pins the four names, each passed under its own name, and keeps refusing every other secret there. The rendered-page workflow and CI hold none of them. The keys are free, read-only search keys: if dependency code took one, the loss is a search quota, and the key is replaced.
 
 ## Out of scope
 

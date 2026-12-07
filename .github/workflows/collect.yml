@@ -2,7 +2,8 @@ name: Collect
 # The scheduled collection job (docs/decisions/0007, "Workflow"; spec §7.3, "Collection job").
 # The deploy key is in two steps only, each starting its own SSH agent and killing it at the
 # end (scripts/collect-ssh.sh): the clone before any dependency code runs, and the publish
-# after. The step that installs and runs the collector has no secret and no key.
+# after. The step that installs and runs the collector has no deploy key and no other secret
+# but the four source keys of keyed sources (docs/decisions/0015, part B).
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -49,6 +50,13 @@ jobs:
       - name: Install and collect
         env:
           CIVIC_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          # Free, read-only search keys for keyed sources (docs/decisions/0015): the only secrets
+          # this step may hold. The deploy key and the repository name are never here. An unset
+          # key reads as empty, and its source reports credential_missing.
+          SOURCE_KEY_1: ${{ secrets.SOURCE_KEY_1 }}
+          SOURCE_KEY_2: ${{ secrets.SOURCE_KEY_2 }}
+          SOURCE_KEY_3: ${{ secrets.SOURCE_KEY_3 }}
+          SOURCE_KEY_4: ${{ secrets.SOURCE_KEY_4 }}
         # Dependency code gets no handle on the runner's files for later steps' environment and
         # path. This removes the easy way only; the step order is what keeps the key away.
         run: |

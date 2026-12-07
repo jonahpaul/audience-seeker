@@ -15,8 +15,10 @@ import { Effect } from 'effect';
 import { CredentialsLive } from '../../src/layers/credentials-live.js';
 import { Credentials } from '../../src/services/credentials.js';
 import { inventToken } from '../support/config-checks.js';
+import { SOURCE_KEY_NAMES } from '../support/source-keys.js';
 
-const KEY_NAMES = ['SOURCE_KEY_1', 'SOURCE_KEY_2', 'SOURCE_KEY_3', 'SOURCE_KEY_4'] as const;
+// The same four names the workflow rule test pins (tests/tooling/workflows.source-keys.test.ts).
+const KEY_NAMES = SOURCE_KEY_NAMES;
 const NAME = 'SOURCE_KEY_1';
 const OTHER = 'SOURCE_KEY_2';
 const NEVER_SET = 'SOURCE_KEY_4';

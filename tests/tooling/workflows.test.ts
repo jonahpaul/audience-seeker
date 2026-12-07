@@ -36,23 +36,24 @@ describe('criterion 6: the rules hold for every workflow file', () => {
     expect(YAML_FILES, 'collect.yml is missing').toContain('collect.yml');
   });
 
+  // Each rule is told the file's name: 0015, part B, allows the source keys in collect.yml only.
   for (const name of YAML_FILES) {
     for (const [ruleName, rule] of GENERAL_RULES) {
       it(`${name}: ${ruleName}`, () => {
-        expect(rule(readWorkflow(name) ?? '')).toEqual([]);
+        expect(rule(readWorkflow(name) ?? '', name)).toEqual([]);
       });
     }
   }
 
   const collectRules: ReadonlyArray<readonly [name: string, rule: Rule]> = [
     ['the one job, collect, names the collect environment', collectJobRule],
-    ['the step that runs vp run collect holds no secret', collectStepRule],
+    ['the step that runs vp run collect holds no secret but the source keys', collectStepRule],
   ];
   for (const [ruleName, rule] of collectRules) {
     it(`collect.yml: ${ruleName}`, () => {
       const source = readWorkflow('collect.yml');
       expect(source, 'collect.yml is missing').not.toBeNull();
-      expect(rule(source ?? '')).toEqual([]);
+      expect(rule(source ?? '', 'collect.yml')).toEqual([]);
     });
   }
 
@@ -146,7 +147,8 @@ describe('criterion 6: each rule fails when it is broken', () => {
     });
   }
 
+  // The sample stands for collect.yml (0015, part B, review: the environment rule needs the name).
   it('every general rule passes the sample', () => {
-    for (const [name, rule] of GENERAL_RULES) expect(rule(SAMPLE), name).toEqual([]);
+    for (const [name, rule] of GENERAL_RULES) expect(rule(SAMPLE, 'collect.yml'), name).toEqual([]);
   });
 });
