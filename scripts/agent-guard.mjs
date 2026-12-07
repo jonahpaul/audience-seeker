@@ -11,6 +11,11 @@
 //                      file that removable() accepts
 //
 // Anything else, and any input this script cannot understand, is denied.
+//
+// Every rule is judged against one root folder. A session whose folder is, or
+// lies inside, a worktree at <project>/.claude/worktrees/<name> has that
+// worktree as its root; every other session has the project folder. Nothing
+// outside the root is readable, writable or removable.
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -48,6 +53,46 @@ function real(path) {
   if (existsSync(path)) return realpathSync(path);
   const parent = dirname(path);
   return parent === path ? path : join(real(parent), basename(path));
+}
+
+const WORKTREES = ['.claude', 'worktrees'];
+
+// Whether path is the folder dir or lies beneath it.
+function within(dir, path) {
+  const rel = relative(dir, path);
+  return rel === '' || !(rel.startsWith('..') || isAbsolute(rel));
+}
+
+// The worktree folder that holds the session folder cwd, or null for a session
+// in the project folder. Both paths are resolved first, so a link cannot make
+// a folder elsewhere look like a worktree. The worktree name is the one path
+// segment below WORKTREES. A session folder under WORKTREES, as written or
+// after resolving, from which no worktree can be resolved (the folder itself,
+// a name that is missing, a link that leads elsewhere, an error) denies every
+// tool. A plain folder there (not a git worktree) is still its own root: it
+// confines the session to itself, and rm is refused in it because git does
+// not answer for it (see removable()). A cwd that is not a string is judged
+// as a session in the project folder, as before worktrees were known.
+function worktreeOf(project, cwd) {
+  if (typeof cwd !== 'string' || cwd === '') return null;
+  const bases = [join(resolve(project), ...WORKTREES)];
+  const spellings = [resolve(cwd)];
+  let worktree = null;
+  try {
+    const base = join(realpathSync.native(project), ...WORKTREES);
+    bases.push(base);
+    spellings.push(real(resolve(cwd)));
+    const rel = relative(base, realpathSync.native(cwd));
+    if (rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)) {
+      worktree = join(base, rel.split(sep)[0]);
+    }
+  } catch {
+    worktree = null;
+  }
+  if (!worktree && bases.some((b) => spellings.some((s) => within(b, s)))) {
+    deny('the session folder is not a usable worktree');
+  }
+  return worktree;
 }
 
 function place(root, target) {
@@ -99,12 +144,16 @@ function removable(root, cwd, paths) {
       return `${path} does not exist or cannot be checked`;
     }
   }
-  // One git call lists every path in the project's own index. GIT_ variables
-  // that could point git elsewhere are dropped (a hook may set GIT_INDEX_FILE).
+  // One git call lists every path in the root's own index (a worktree has its
+  // own). GIT_ variables that could point git elsewhere are dropped (a hook may
+  // set GIT_INDEX_FILE), and git may not look above the root for a repository:
+  // a folder that is not itself a repository or worktree would otherwise be
+  // answered for by an enclosing one, in which none of its files is tracked.
   // Anything but a clean listing, including no git at all, denies.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
   );
+  env.GIT_CEILING_DIRECTORIES = dirname(top);
   const git = spawnSync('git', ['ls-files', '-z'], {
     cwd: top,
     env,
@@ -147,10 +196,21 @@ try {
   deny('could not read the hook input');
 }
 if (typeof input !== 'object' || input === null) deny('could not read the hook input');
-const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
+const project = process.env.CLAUDE_PROJECT_DIR || input.cwd;
 const tool = input.tool_name;
 const args = input.tool_input ?? {};
-if (typeof root !== 'string' || root === '') deny('no project folder');
+if (typeof project !== 'string' || project === '') deny('no project folder');
+const worktree = worktreeOf(project, input.cwd);
+const root = worktree ?? project;
+// Said when a worktree session names a path outside its worktree.
+const outside = (parts) =>
+  worktree && !parts ? ` This session's root is ${join(...WORKTREES, basename(worktree))}/.` : '';
+
+// '..' is refused in every path before resolving: resolve() removes it by text,
+// while the kernel first follows a symlinked folder and then goes up from its
+// target, so the guard would check one file and the tool open another.
+const target = tool === 'Grep' || tool === 'Glob' ? args.path : args.file_path;
+if (typeof target === 'string' && target.includes('..')) deny("paths may not contain '..'");
 
 if (tool === 'Read' || tool === 'Grep' || tool === 'Glob') {
   const parts = place(root, tool === 'Read' ? args.file_path : args.path);
@@ -159,20 +219,25 @@ if (tool === 'Read' || tool === 'Grep' || tool === 'Glob') {
     (READ_DIRS.includes(parts[0]) || (parts.length === 1 && READ_FILES.includes(parts[0])));
   if (!ok) {
     deny(
-      `you may read only ${READ_DIRS.map((d) => `${d}/`).join(', ')} and ${READ_FILES.join(', ')}; searches need an explicit path inside one of those folders. If the brief left out something you need from the code, say so in your report.`,
+      `you may read only ${READ_DIRS.map((d) => `${d}/`).join(', ')} and ${READ_FILES.join(', ')}; searches need an explicit path inside one of those folders. If the brief left out something you need from the code, say so in your report.${outside(parts)}`,
     );
   }
   // Glob's pattern and Grep's glob choose files; Grep's pattern is a regex and may contain anything.
+  // A pattern may not contain '..', nor a '/' that could begin an absolute path:
+  // one at the start or after an opening brace, comma, parenthesis or bar (the
+  // start of an alternative), with only whitespace or backslashes between.
   const filePattern = tool === 'Glob' ? args.pattern : tool === 'Grep' ? args.glob : undefined;
   if (
     typeof filePattern === 'string' &&
-    (filePattern.includes('..') || filePattern.startsWith('/'))
+    (filePattern.includes('..') || /(?:^|[{,(|])[\s\\]*\//.test(filePattern))
   ) {
     deny('file patterns may not leave the folder');
   }
 } else if (tool === 'Write' || tool === 'Edit') {
   const parts = place(root, args.file_path);
-  if (!parts || !WRITE_DIRS.includes(parts[0])) deny('you may write only under tests/');
+  if (!parts || !WRITE_DIRS.includes(parts[0])) {
+    deny(`you may write only under tests/${outside(parts) && `.${outside(parts)}`}`);
+  }
 } else if (tool === 'Bash') {
   // Only plain spaces and one line feed are dropped from the ends. trim() would
   // also drop characters the shell keeps as part of a word (\r, U+00A0 and

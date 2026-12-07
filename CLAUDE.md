@@ -59,7 +59,7 @@ One lead session runs one work item at a time (a contract or an adapter), in the
 - **`implementer` subagent:** writes the code for the item, makes the tests pass and runs the gate. Brief it with the item, the interface, the criteria, the files in scope and what is already ruled out. It does not commit and does not edit the test author's tests.
 - **`reviewer` subagent:** once per consequential item, after the gate passes. Give it the changed files. It is read-only. Confirmed findings go back to the implementer.
 - **End of an item:** the lead runs `vp run verify` itself, makes one commit on the task branch, then updates that item's `status` and `evidence` in `docs/status.json`. Change nothing else in that file.
-- **Parallel work:** implementers in separate worktrees are for independent adapters in phase 3 only.
+- **Parallel work:** items that do not depend on each other may be built at the same time, each in its own git worktree and each through this same loop: the pure items of phase 2 once the item they build on is on `main`, and the adapters of phase 3. The lead merges them one at a time and runs the gate after each merge. An item that joins other items together is built alone (spec §8).
 
 Consequential means schema, identity, matching, scoring, persistence, error handling, logging, secrets, workflows, hooks, or parsing of fetched text.
 
