@@ -178,3 +178,9 @@ export declare const RendererLive: (options?: RendererLiveOptions) => Layer.Laye
 - Opening an entry's detail page.
 - Matching on extra per-source terms (decision 0014).
 - Any page that needs a sign-in or an interaction.
+
+## First hosted runs (2026-12-07)
+
+- The browser job of CI passed on the hosted runner with the sandbox on: 36 tests, about 20 seconds.
+- One dry run and one real run of the rendered-page workflow succeeded. The configured page was rendered without a challenge or a refusal, every entry was read, and the public log held only counts.
+- No extra system packages were needed for the headless shell.

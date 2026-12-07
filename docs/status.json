@@ -117,7 +117,7 @@
       "id": 13,
       "phase": 3,
       "name": "Browser-driven adapter",
-      "status": "in_progress",
+      "status": "done",
       "evidence": [
         "docs/decisions/0013-rendered-page-adapter.md",
         "tests/unit/config.render-mapping.test.ts",
