@@ -41,6 +41,7 @@ Findings from reviews that do not affect the first working collector and are def
 - **An active source that no job reads still looks healthy** (`src/pipeline/run.ts`, `src/domain/health.ts`; review of 0013 part A). A source whose adapter no run selects, or whose job has stopped, keeps its last health row and is named in no log line. Direction: mark an active source as overdue when its `checked` is older than a few cadence slots, by date only, so the dashboard stays stable.
 - **`wait_for` is read by the browser library, not by the page parser** (`src/layers/renderer-live.ts`; review of 0013 part B). A selector that holds `>>` stops being plain CSS there. Only private configuration can set it. Direction: refuse `>>` in `wait_for` when decoding.
 - **Whether downloads are off cannot be told apart in a test** (`tests/browser/renderer-live.browser.test.ts`; 0013 part B). The browser's download manager fetches outside the request routing and only ever from the page's own host; the setting is on, but no test fails when it is removed.
+- **The cost tests for extra terms catch only very large slowdowns** (`tests/unit/subject.keywords-cost.extra.test.ts`; 0014). Twenty long terms against a megabyte of text must finish inside the default time limit. A term pass that restarts at every position still finishes in under two seconds, so the test would not notice it. Direction: count comparisons instead of measuring time.
 
 ## Workflows
 

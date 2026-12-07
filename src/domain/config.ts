@@ -1,6 +1,6 @@
 // Source configuration and source lifecycle (docs/decisions/0001, with when a source is due
-// from 0009, the page object from 0011 and the render object from 0013; contracts C01, C17,
-// C23).
+// from 0009, the page object from 0011, the render object from 0013 and the extra terms from
+// 0014; contracts C01, C03, C17, C18, C23).
 //
 // Pure: no IO, no clock, no environment access. The current time is always passed in.
 //
@@ -24,6 +24,7 @@ import {
   sourceIdOf,
   UNKNOWN,
 } from './decoding.js';
+import { decodeLabel, matchKey } from './text.js';
 
 export type SourceStatus = 'candidate' | 'active' | 'retired';
 export type AdapterType = 'json-api' | 'feed' | 'page' | 'rendered-page';
@@ -57,6 +58,12 @@ export interface Source {
   readonly json?: JsonMapping; // present exactly when the adapter is 'json-api'
   readonly page?: PageMapping; // present exactly when the adapter is 'page' or 'rendered-page'
   readonly render?: RenderMapping; // present exactly when the adapter is 'rendered-page'
+  /**
+   * Extra terms that keep an entry as a lead (docs/decisions/0014): 1 to 20 cleaned terms in
+   * file order, only on a source whose authority is 'permit'. Private configuration: never
+   * logged, never stored.
+   */
+  readonly alsoMatch?: ReadonlyArray<string>;
 }
 
 /**
@@ -159,6 +166,7 @@ const SOURCE_KEYS: ReadonlyArray<string> = [
   'json',
   'page',
   'render',
+  'also_match',
 ];
 const JSON_KEYS: ReadonlyArray<string> = [
   'items',
@@ -175,6 +183,10 @@ const JSON_KEYS: ReadonlyArray<string> = [
 const PAGE_KEYS: ReadonlyArray<string> = ['container', 'item', 'title', 'link'];
 
 const RENDER_KEYS: ReadonlyArray<string> = ['wait_for'];
+
+/** The number of extra terms a source may have (docs/decisions/0014). */
+const MIN_TERMS = 1;
+const MAX_TERMS = 20;
 
 /** The page limit of a paged json-api source (docs/decisions/0010). */
 const MIN_MAX_PAGES = 2;
@@ -602,6 +614,56 @@ const decodeRenderMapping = (
 };
 
 // ---------------------------------------------------------------------------------------
+// Extra terms (docs/decisions/0014)
+// ---------------------------------------------------------------------------------------
+
+/**
+ * The `also_match` list of a source whose authority allows it, or undefined after recording
+ * its issues. A list that is not an array, or whose count is out of range, gets one issue at
+ * the list. Each term is decoded as a subject name is (decodeLabel, docs/decisions/0003), with
+ * its issue at its own index; a term equal to an earlier one after cleaning and letter-case
+ * folding (the equality matching uses) is invalid_value at the later term. No issue holds a term.
+ */
+const decodeAlsoMatch = (
+  raw: unknown,
+  path: string,
+  issues: Issues,
+): ReadonlyArray<string> | undefined => {
+  if (!Array.isArray(raw)) {
+    issues.add(path, 'wrong_type');
+    return undefined;
+  }
+  const list: ReadonlyArray<unknown> = raw;
+  if (list.length < MIN_TERMS || list.length > MAX_TERMS) {
+    // An out-of-range count is the only issue reported for the list.
+    issues.add(path, 'invalid_value');
+    return undefined;
+  }
+  const terms: string[] = [];
+  const seen = new Set<string>();
+  let ok = true;
+  // An indexed loop, not forEach, so that a hole is visited: it reads as undefined, which is
+  // wrong_type at its own path, as for a subject name.
+  for (let index = 0; index < list.length; index++) {
+    const at = `${path}[${String(index)}]`;
+    const term = decodeLabel(list[index], at, issues);
+    if (term === undefined) {
+      ok = false;
+      continue;
+    }
+    const key = matchKey(term);
+    if (seen.has(key)) {
+      issues.add(at, 'invalid_value');
+      ok = false;
+      continue;
+    }
+    seen.add(key);
+    terms.push(term);
+  }
+  return ok ? terms : undefined;
+};
+
+// ---------------------------------------------------------------------------------------
 // Decoding
 // ---------------------------------------------------------------------------------------
 
@@ -738,6 +800,18 @@ const decodeSource = (
     render = decodeRenderMapping(rawRender, at('render'), local);
   }
 
+  // Extra terms are accepted only on a lead source (docs/decisions/0014, rule 1). With an
+  // authority that did not decode, a list that is present is still checked.
+  const rawAlsoMatch = own(raw, 'also_match');
+  let alsoMatch: ReadonlyArray<string> | undefined;
+  if (rawAlsoMatch !== ABSENT) {
+    if (authority !== undefined && authority !== 'permit') {
+      local.add(at('also_match'), 'invalid_value');
+    } else {
+      alsoMatch = decodeAlsoMatch(rawAlsoMatch, at('also_match'), local);
+    }
+  }
+
   for (const issue of local.sorted()) issues.add(issue.path, issue.code);
   if (
     !local.isEmpty ||
@@ -768,6 +842,7 @@ const decodeSource = (
     ...(json === undefined ? {} : { json }),
     ...(page === undefined ? {} : { page }),
     ...(render === undefined ? {} : { render }),
+    ...(alsoMatch === undefined ? {} : { alsoMatch }),
   };
 };
 

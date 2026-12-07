@@ -53,7 +53,7 @@ export interface Evidence {
   readonly title: string;
   readonly publishedAt: string | null; // 'YYYY-MM-DDTHH:mm:ss.sssZ', or null when unknown
   readonly firstSeen: string; // 'YYYY-MM-DD'
-  readonly match: 'name' | 'role_title';
+  readonly match: 'name' | 'role_title' | 'keyword'; // 'keyword' since docs/decisions/0014
   readonly excerpt: string;
   readonly contentHash: string; // 64 lowercase hex characters
 }
@@ -80,7 +80,7 @@ const MAX_KEY_LENGTH = 500;
 const MAX_URL_LENGTH = 2000;
 const MAX_TITLE_CODE_POINTS = 200;
 const ELLIPSIS = '…';
-const MATCHES: ReadonlyArray<Evidence['match']> = ['name', 'role_title'];
+const MATCHES: ReadonlyArray<Evidence['match']> = ['name', 'role_title', 'keyword'];
 
 const sha256Hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -329,6 +329,11 @@ export const makeEvidence = (input: {
   const hit = findSubject(searched, subject, {
     roleTitlesApply: source.roleTitlesApply,
     referenceDate: instant === null ? null : localDate(instant.millis, timeZone),
+    // The source's extra terms (docs/decisions/0014). Every adapter path of the run comes here.
+    // Rule 1 is held here too: terms count only on a lead source, even on one built by hand.
+    ...(source.alsoMatch === undefined || source.authority !== 'permit'
+      ? {}
+      : { keywords: source.alsoMatch }),
   });
   if (hit === null) return null;
 

@@ -79,6 +79,7 @@ const authorityLabel = (value: unknown): string => {
 const MATCH_LABELS: ReadonlyMap<string, string> = new Map([
   ['name', 'name'],
   ['role_title', 'role title'],
+  ['keyword', 'keyword'], // docs/decisions/0014
 ]);
 
 const matchLabel = (value: unknown): string => MATCH_LABELS.get(stringOf(value) ?? '') ?? UNKNOWN;

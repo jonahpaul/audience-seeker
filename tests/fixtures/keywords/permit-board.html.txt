@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brackenmoor permit board</title>
+</head>
+<body>
+<main>
+<h1>Street and event permits</h1>
+<p>Applications received this month.</p>
+<table class="board">
+<thead>
+<tr><th>Reference</th><th>Title</th><th>Detail</th><th></th></tr>
+</thead>
+<tbody>
+<tr class="entry">
+<td class="ref">P-0311</td>
+<td class="title">Quay market stalls</td>
+<td>Mara Quill to open the quay market.</td>
+<td><a href="/board/p-0311">Details</a></td>
+</tr>
+<tr class="entry">
+<td class="ref">P-0312</td>
+<td class="title">Road closure for the lantern parade</td>
+<td>Applicant: Tidewell Lantern Guild.</td>
+<td><a href="/board/p-0312">Details</a></td>
+</tr>
+<tr class="entry">
+<td class="ref">P-0313</td>
+<td class="title">Bench repair by the slipway</td>
+<td>Applicant: Corrow Joinery.</td>
+<td><a href="/board/p-0313">Details</a></td>
+</tr>
+<tr class="entry">
+<td class="ref">P-0314</td>
+<td class="title">Marquee for the HARBOUR FÊTE</td>
+<td>Two tents on the green.</td>
+<td><a href="/board/p-0314">Details</a></td>
+</tr>
+<tr class="entry">
+<td class="ref">P-0315</td>
+<td class="title">Stage on the green</td>
+<td>Mara Quill opens the stage for the Harbour Fête.</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer><p>Brackenmoor permit desk, Wharf Row</p></footer>
+</body>
+</html>

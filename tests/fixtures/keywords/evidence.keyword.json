@@ -1,0 +1,31 @@
+{
+  "evidence": [
+    {
+      "authority": "permit",
+      "content_hash": "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c",
+      "excerpt": "Road closure for the lantern parade P-0312 Applicant: Tidewell Lantern Guild.",
+      "first_seen": "2026-03-15",
+      "id": "ev-5a1e0c4f2b7d9e3a6c8f1d20",
+      "item_key": "https://permits.brackenmoor.example/board/p-0312",
+      "match": "keyword",
+      "published_at": null,
+      "source": "src-board",
+      "title": "Road closure for the lantern parade",
+      "url": "https://permits.brackenmoor.example/board/p-0312"
+    },
+    {
+      "authority": "official_office",
+      "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "excerpt": "… the Harbormaster will open the quay \"market\" on Saturday …",
+      "first_seen": "2026-03-14",
+      "id": "ev-d0c1a2b3e4f5061728394a5b",
+      "item_key": "item-77",
+      "match": "role_title",
+      "published_at": "2026-03-13T18:30:00.000Z",
+      "source": "src-002",
+      "title": "Notice from the harbor office",
+      "url": null
+    }
+  ],
+  "version": 1
+}

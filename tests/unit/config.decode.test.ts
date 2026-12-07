@@ -190,6 +190,7 @@ describe('the example file (criterion 1)', () => {
         authority: 'permit',
         roleTitlesApply: true,
         ...EXAMPLE_RENDERED,
+        alsoMatch: ['Lantern Parade', 'Harbour Regatta'], // also_match since docs/decisions/0014.
       },
     ],
   };
@@ -204,6 +205,12 @@ describe('the example file (criterion 1)', () => {
     expect(Object.keys(decoded).sort()).toEqual(['sources', 'tickMinutes', 'timeZone']);
     const keysOf = (source: Source): string[] => Object.keys(source).sort();
     expect(decoded.sources.map(keysOf)).toEqual(expected.sources.map(keysOf));
+  });
+
+  it('names also_match on the permit source src-006, in the file itself (0014)', () => {
+    const file = readJson(exampleUrl) as { readonly sources: ReadonlyArray<Patch> };
+    const permit = file.sources.find((source) => source['id'] === 'src-006');
+    expect(permit?.['also_match']).toEqual(['Lantern Parade', 'Harbour Regatta']);
   });
 
   it('types a decoded id as SourceId, and a plain string is not one', () => {

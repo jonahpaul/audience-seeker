@@ -34,6 +34,8 @@ export const SOURCE_KEYS: ReadonlyArray<string> = [
   'page',
   // 'render' since docs/decisions/0013.
   'render',
+  // 'also_match' since docs/decisions/0014.
+  'also_match',
 ];
 
 /** The keys of the `json` object of a json-api source (docs/decisions/0008 and 0010). */
@@ -161,9 +163,11 @@ const JSON_FIELD = `(?:${[...JSON_KEYS, '<unknown>'].join('|')})`;
 const PAGE_FIELD = `(?:${[...PAGE_KEYS, '<unknown>'].join('|')})`;
 const RENDER_FIELD = `(?:${[...RENDER_KEYS, '<unknown>'].join('|')})`;
 const TOP = `(?:${[...TOP_LEVEL_KEYS, '<unknown>'].join('|')})`;
+// One term of `also_match` (docs/decisions/0014) may be reported at its index, as names[2] is (0003).
+const TERM = '\\.also_match\\[(?:0|[1-9][0-9]*)\\]';
 const PATH_PATTERN = new RegExp(
   `^(?:|${TOP}|sources\\[(?:0|[1-9][0-9]*)\\]` +
-    `(?:\\.${FIELD}|\\.json\\.${JSON_FIELD}|\\.page\\.${PAGE_FIELD}|\\.render\\.${RENDER_FIELD})?)$`,
+    `(?:\\.${FIELD}|\\.json\\.${JSON_FIELD}|\\.page\\.${PAGE_FIELD}|\\.render\\.${RENDER_FIELD}|${TERM})?)$`,
 );
 
 /**

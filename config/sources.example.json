@@ -83,7 +83,8 @@
       "authority": "permit",
       "role_titles_apply": true,
       "page": { "container": "table.list", "item": "tr.entry", "title": "td.title", "link": "a" },
-      "render": { "wait_for": "table.list tr.entry" }
+      "render": { "wait_for": "table.list tr.entry" },
+      "also_match": ["Lantern Parade", "Harbour Regatta"]
     }
   ]
 }

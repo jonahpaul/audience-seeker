@@ -132,7 +132,8 @@
         "tests/unit/browser-launch.extra.test.ts",
         "tests/unit/main.renderer.extra.test.ts",
         "tests/tooling/renderer-imports.extra.test.ts",
-        "tests/tooling/workflows.rendered.test.ts"
+        "tests/tooling/workflows.rendered.test.ts",
+        "tests/tooling/workflows.sandbox.test.ts"
       ]
     },
     {
@@ -187,8 +188,16 @@
     {
       "id": "C03",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0014-source-keywords.md",
+        "tests/unit/config.also-match.test.ts",
+        "tests/unit/subject.keywords.test.ts",
+        "tests/property/subject.keywords.property.test.ts",
+        "tests/integration/run.keywords.test.ts",
+        "tests/unit/dashboard.keyword.test.ts",
+        "tests/unit/records.keywords.extra.test.ts"
+      ]
     },
     {
       "id": "C04",
@@ -313,7 +322,9 @@
       "evidence": [
         "tests/property/subject.property.test.ts",
         "tests/unit/records.evidence.test.ts",
-        "tests/unit/subject.excerpt.test.ts"
+        "tests/unit/subject.excerpt.test.ts",
+        "tests/integration/run.keywords.test.ts",
+        "tests/integration/run.keywords.extra.test.ts"
       ]
     },
     {

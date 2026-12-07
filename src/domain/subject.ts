@@ -1,5 +1,5 @@
-// Subject matching and excerpts (docs/decisions/0003; contracts C19, and the pure parts of
-// C18 and C12).
+// Subject matching and excerpts (docs/decisions/0003, with a source's extra terms from 0014;
+// contracts C19, and the pure parts of C03, C18 and C12).
 //
 // Pure: no IO, no clock, no environment access. Who the subject is comes entirely from the
 // configuration passed in.
@@ -23,6 +23,11 @@ import {
   requiredArray,
   UNKNOWN,
 } from './decoding.js';
+import { caseKey, cleanText, decodeLabel } from './text.js';
+
+// Cleaning lives in text.ts, shared with the extra terms of a source (docs/decisions/0014);
+// it is still part of this module's interface.
+export { cleanText } from './text.js';
 
 export interface RoleTitle {
   readonly title: string;
@@ -41,54 +46,18 @@ export interface MatchContext {
   readonly roleTitlesApply: boolean;
   /** The item's date as 'YYYY-MM-DD' in the configured time zone, or null when unknown. */
   readonly referenceDate: string | null;
+  /** The source's extra terms (docs/decisions/0014); absent or empty: none. */
+  readonly keywords?: ReadonlyArray<string>;
 }
 
 export interface SubjectHit {
-  readonly kind: 'name' | 'role_title';
+  readonly kind: 'name' | 'role_title' | 'keyword';
   readonly excerpt: string;
 }
 
 // ---------------------------------------------------------------------------------------
-// Cleaning
+// Code points
 // ---------------------------------------------------------------------------------------
-
-/** With the `u` flag, a surrogate matches only when it is not half of a pair. */
-const UNPAIRED_SURROGATE = /\p{Cs}/gu;
-/**
- * Characters that show as a blank without being White_Space: Hangul fillers (U+115F,
- * U+1160, U+3164, U+FFA0) and the Braille blank (U+2800). Each becomes a space. This comes
- * before the removal below, which would otherwise drop the four fillers, which are
- * default-ignorable, and join the words on either side.
- */
-const BLANK = /[\u{115F}\u{1160}\u{2800}\u{3164}\u{FFA0}]/gu;
-/**
- * Characters that show as nothing: Cc, Cf or Default_Ignorable_Code_Point, unless they are
- * White_Space (U+0009–000D and U+0085 are the only such Cc characters).
- */
-const INVISIBLE = /(?!\p{White_Space})[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
-/** A run of Unicode White_Space characters; deliberately not the `\s` of regular expressions. */
-const WHITE_SPACE_RUN = /\p{White_Space}+/gu;
-
-/**
- * The cleaned form of a text: what matching runs on and what excerpts are cut from.
- *
- * Idempotent: across all code points, NFKC never produces a blank or an invisible character
- * from one that is neither, and its output is well-formed, so a second pass changes nothing.
- */
-export const cleanText = (text: string): string => {
-  const collapsed = text
-    .replace(UNPAIRED_SURROGATE, '\u{FFFD}')
-    .replace(BLANK, ' ')
-    .replace(INVISIBLE, '')
-    .normalize('NFKC')
-    .replace(WHITE_SPACE_RUN, ' ');
-  // After the step above the only whitespace left is single spaces, so trimming is
-  // removing at most one space at each end.
-  const start = collapsed.startsWith(' ') ? 1 : 0;
-  const end =
-    collapsed.length > start && collapsed.endsWith(' ') ? collapsed.length - 1 : collapsed.length;
-  return collapsed.slice(start, end);
-};
 
 /** The code points of a well-formed string. */
 const codePointsOf = (text: string): Int32Array => {
@@ -102,15 +71,6 @@ const codePointsOf = (text: string): Int32Array => {
   return out.subarray(0, count);
 };
 
-const codePointCount = (text: string): number => {
-  let count = 0;
-  for (let i = 0; i < text.length; i++) {
-    if ((text.codePointAt(i) ?? 0) > 0xffff) i++;
-    count++;
-  }
-  return count;
-};
-
 // ---------------------------------------------------------------------------------------
 // Decoding
 // ---------------------------------------------------------------------------------------
@@ -121,11 +81,8 @@ const ROLE_TITLE_KEYS: ReadonlyArray<string> = ['title', 'from', 'until'];
 const MIN_NAMES = 1;
 const MAX_NAMES = 50;
 const MAX_ROLE_TITLES = 20;
-const MIN_LABEL_CODE_POINTS = 2;
-const MAX_LABEL_CODE_POINTS = 100;
 const MIN_EXCERPT_CHARS = 120;
 const MAX_EXCERPT_CHARS = 1000;
-const LETTER = /\p{L}/u;
 
 type Issues = IssueList<ConfigIssueCode>;
 
@@ -133,28 +90,6 @@ const toConfigError = (issues: Issues): ConfigError => ({
   _tag: 'ConfigError',
   issues: issues.sorted(),
 });
-
-/**
- * A name or a title: a string with 2 to 100 code points after cleaning and at least one
- * letter. Returns the cleaned form, or undefined after recording one issue.
- */
-const decodeLabel = (value: unknown, path: string, issues: Issues): string | undefined => {
-  if (value === ABSENT) {
-    issues.add(path, 'missing');
-    return undefined;
-  }
-  if (typeof value !== 'string') {
-    issues.add(path, 'wrong_type');
-    return undefined;
-  }
-  const cleaned = cleanText(value);
-  const length = codePointCount(cleaned);
-  if (length < MIN_LABEL_CODE_POINTS || length > MAX_LABEL_CODE_POINTS || !LETTER.test(cleaned)) {
-    issues.add(path, 'invalid_value');
-    return undefined;
-  }
-  return cleaned;
-};
 
 /** An optional real 'YYYY-MM-DD' date: absent is fine, null is wrong_type. */
 const decodeOptionalDate = (value: unknown, path: string, issues: Issues): string | undefined => {
@@ -292,13 +227,6 @@ const classOf = (cp: number): number => {
   const char = String.fromCodePoint(cp);
   return (LETTER_CLASS.test(char) ? IS_LETTER : 0) | (MARK_CLASS.test(char) ? IS_MARK : 0);
 };
-
-/**
- * Case-insensitive equality of single code points: two code points are equal when they are
- * the same, or when toUpperCase() then toLowerCase() of each alone gives the same string.
- * Since the second test holds whenever the first does, equality is equality of this key.
- */
-const caseKey = (cp: number): string => String.fromCodePoint(cp).toUpperCase().toLowerCase();
 
 /**
  * Gives each case key of the configured phrases a small integer, so that comparing a text
@@ -479,7 +407,7 @@ export const findSubject = (
   subject: SubjectConfig,
   context: MatchContext,
 ): SubjectHit | null => {
-  // Names and titles are used as they are: the decoder has already cleaned them.
+  // Names, titles and terms are used as they are: the decoders have already cleaned them.
   const keys = new KeyTable();
   const names = phrasesOf(subject.names, keys);
   const titles = phrasesOf(
@@ -488,7 +416,10 @@ export const findSubject = (
       .map((title) => title.title),
     keys,
   );
-  if (names.length === 0 && titles.length === 0) return null;
+  // The source's extra terms (docs/decisions/0014): found the way names are, and only when
+  // neither a name nor an allowed title is. Absent or empty, nothing changes.
+  const terms = phrasesOf(context.keywords ?? [], keys);
+  if (names.length === 0 && titles.length === 0 && terms.length === 0) return null;
 
   const cleaned = cleanText(text);
   const cps = codePointsOf(cleaned);
@@ -506,5 +437,7 @@ export const findSubject = (
   if (name !== null) return { kind: 'name', excerpt: excerptOf(cleaned, cps, name, max) };
   const title = earliestMention(haystack, titles);
   if (title !== null) return { kind: 'role_title', excerpt: excerptOf(cleaned, cps, title, max) };
+  const term = earliestMention(haystack, terms);
+  if (term !== null) return { kind: 'keyword', excerpt: excerptOf(cleaned, cps, term, max) };
   return null;
 };
