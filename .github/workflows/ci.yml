@@ -61,6 +61,11 @@ jobs:
           run-install: false
           cache: false
       - run: vp install --frozen-lockfile
+      # The hosted system forbids the kernel feature the browser's sandbox needs, and the sandbox
+      # is never switched off. This step allows it: the machine is discarded after the job, and
+      # the step holds no secret (docs/decisions/0013, "Sandbox").
+      - name: Allow the browser sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The headless shell matching the pinned Playwright, from the frozen install.
       - run: vp exec playwright install --only-shell chromium
       - run: vp run test:browser

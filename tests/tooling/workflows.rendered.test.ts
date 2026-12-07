@@ -824,6 +824,12 @@ describe('0013 criterion 6: each rule fails when it is broken', () => {
       'concurrency:\n  group: sample-group\n  cancel-in-progress: false\njobs:\n  collect:\n',
       'jobs:\n  collect:\n    concurrency:\n      group: sample-group\n      cancel-in-progress: false\n',
     ],
+    // 0013, sandbox: the approved step between the tool setup and collect (workflows.sandbox).
+    [
+      'a sandbox step before collect',
+      `${SETUP_STEP}\n`,
+      `${SETUP_STEP}\n      - name: Allow the browser sandbox\n        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n`,
+    ],
   ];
   for (const [label, from, to] of accepted) {
     it(`${label}: accepted`, () => {

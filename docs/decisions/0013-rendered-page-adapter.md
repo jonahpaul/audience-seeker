@@ -165,7 +165,7 @@ export declare const RendererLive: (options?: RendererLiveOptions) => Layer.Laye
   - Redirects: the browser follows a redirect without asking the request routing. After the navigation the renderer therefore checks the final address and every hop before it; unless each is `https` on exactly the configured host and port, the render is `network`.
   - Windows: the browser's own popup blocking is left on and new windows are blocked outright, so a page cannot open one. Peer-to-peer traffic that does not go through a proxy is also switched off in the browser itself, since a page had been able to reach it through a new window.
   - Numbered addresses: a test with a listener on the local machine shows that an address written as a number is stopped as well, in served mode and with the live arguments.
-  - Sandbox: the browser's sandbox is switched on. The page's scripts run in the workflow step just before the one that holds the key, so they must not run unconfined. There is no fallback that turns it off.
+  - Sandbox: the browser's sandbox is switched on. The page's scripts run in the workflow step just before the one that holds the key, so they must not run unconfined. There is no fallback that turns it off. On the hosted runner the system forbids the kernel feature the sandbox needs (the first run of the browser job failed with "No usable sandbox"). The owner approved, on 2026-12-05, one step in each of the two workflows that run the browser: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, before the browser starts and in a step that holds no secret. The machine is discarded after the job and its user already has full `sudo`, so the restriction protects little there, while the sandbox confines the page's scripts in the job that later holds the key. A narrower rule for the browser binary alone was considered and left: it names a path that changes with every browser version.
   - Waits: creating a context, closing one and closing a browser each have a time limit. When one runs out, that host's browser is dropped and the render is `timeout`.
   - Size: the page's length is read before the page is copied out of the browser.
 - **Honest client.** The browser's own name is not changed: the page can see that it is automated.
@@ -176,5 +176,5 @@ export declare const RendererLive: (options?: RendererLiveOptions) => Layer.Laye
 ## Out of scope
 
 - Opening an entry's detail page.
-- Matching on extra per-source keywords (a separate small item, if wanted).
+- Matching on extra per-source terms (decision 0014).
 - Any page that needs a sign-in or an interaction.

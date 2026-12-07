@@ -1,10 +1,11 @@
 name: Collect rendered pages
 # The scheduled job for rendered-page sources (docs/decisions/0013, rule 6 and "Part B: the
-# browser"). It is the first collection workflow, collect.yml, with three changes: its own
-# schedule (four runs a day, off the first workflow's minutes), a longer time limit, and a collect
-# step that installs the browser and reads only rendered-page sources. The adapter selection is a
-# literal: an empty value would read as the default selection and turn this into a second feed
-# run. It shares the first workflow's concurrency group, so the two never write at once.
+# browser"). It is the first collection workflow, collect.yml, with four changes: its own
+# schedule (four runs a day, off the first workflow's minutes), a longer time limit, a step that
+# lets the browser's sandbox start, and a collect step that installs the browser and reads only
+# rendered-page sources. The adapter selection is a literal: an empty value would read as the
+# default selection and turn this into a second feed run. It shares the first workflow's
+# concurrency group, so the two never write at once.
 #
 # The deploy key is handled exactly as in collect.yml: in the clone and publish steps only, each
 # starting its own SSH agent and killing it at the end (scripts/collect-ssh.sh). The browser is
@@ -54,6 +55,11 @@ jobs:
           node-version-file: .node-version
           run-install: false
           cache: false
+      # The hosted system forbids the kernel feature the browser's sandbox needs, and the sandbox
+      # is never switched off. This step allows it: the machine is discarded after the job, and
+      # the step holds no secret (docs/decisions/0013, "Sandbox").
+      - name: Allow the browser sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The browser is the headless shell matching the pinned Playwright, run from the frozen
       # install (`vp exec` never downloads a package). No system packages are installed.
       - name: Install, add the browser and collect
