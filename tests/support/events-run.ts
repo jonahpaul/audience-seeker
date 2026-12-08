@@ -682,7 +682,13 @@ export const expectedDigestEvents = (input: {
 // ---------------------------------------------------------------------------------------
 // The log (C16, rule 14).
 
-const EVENT_COUNTS: ReadonlyArray<string> = ['events', 'events_changed', 'signals_failed'];
+// 'alerts' since docs/decisions/0026, part A, rule 6.
+const EVENT_COUNTS: ReadonlyArray<string> = [
+  'events',
+  'events_changed',
+  'signals_failed',
+  'alerts',
+];
 
 /**
  * Why a line breaks the allow-list of 0002 as extended by rule 14 and the review (signals_failed),

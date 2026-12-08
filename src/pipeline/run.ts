@@ -44,14 +44,19 @@
 //   that becomes an evidence record, and the pure events step (events-step.ts) joins matching
 //   and scoring after the evidence merge. A failed or "not modified" source gives no sightings,
 //   so its events and signals stay as stored, apart from rescoring by date.
+// - With events on, the run also writes state/alerts.json (docs/decisions/0026, part A): the
+//   alerts alertsFor gives for the day, the events and the evidence it stores, after the signals
+//   file and before the markers. The stored file is only compared with the new text, never
+//   decoded: whatever an older run left there is replaced, and changes nothing else.
 // - Only the logger prints, and only counts, source ids, adapter types and error classes. A
 //   RunFailure is a class alone. Nothing configured or fetched reaches either, and neither the
-//   name of a credential's variable or parameter nor its value does. Of events, only two counts
-//   are logged: no id, title, date or place.
+//   name of a credential's variable or parameter nor its value does. Of events and alerts, only
+//   counts are logged: no id, key, title, body, date or place.
 import { Clock, Effect, Option, Result } from 'effect';
 
 import { type Malformed, parseFeed } from '../adapters/feed.js';
 import { parseJsonItems, parseJsonPage } from '../adapters/json-api.js';
+import { encodeAlertsFile, writableAlerts } from '../domain/alerts-file.js';
 import { parsePageItems } from '../adapters/page.js';
 import {
   type AdapterType,
@@ -95,6 +100,7 @@ import {
 import { decodeSignalsFile, encodeSignalsFile, type StoredSignal } from '../domain/signals.js';
 import { decodeSubjectConfig, type SubjectConfig } from '../domain/subject.js';
 import { cleanText } from '../domain/text.js';
+import { alertsFor } from '../notify/alerts.js';
 import { renderDashboard } from '../notify/dashboard.js';
 import { renderDigest } from '../notify/digest.js';
 import { Credentials, MIN_CREDENTIAL_LENGTH } from '../services/credentials.js';
@@ -116,6 +122,8 @@ export interface RunSummary {
   readonly eventsChanged?: number; // events that are new or differ from what was stored
   // Entries whose signal could not be read ("Added after the review"); only when above zero.
   readonly signalsFailed?: number;
+  // Only when config/events.json is present (docs/decisions/0026, part A, rule 6):
+  readonly alerts?: number; // alerts in state/alerts.json after the run
 }
 
 export interface RunFailure {
@@ -138,6 +146,7 @@ const EVIDENCE_PATH = 'state/evidence.json';
 const HEALTH_PATH = 'state/health.json';
 const SIGNALS_PATH = 'state/signals.json';
 const EVENTS_PATH = 'state/events.json';
+const ALERTS_PATH = 'state/alerts.json';
 const MARKERS_PATH = 'state/markers.json';
 const README_PATH = 'README.md';
 const digestPath = (today: string): string => `digest/${today}.md`;
@@ -866,18 +875,23 @@ interface EventState {
   readonly config: EventsConfig;
   readonly events: StateFile<ReadonlyArray<EventRecord>>;
   readonly signals: StateFile<ReadonlyArray<StoredSignal>>;
+  // The stored alerts file as text, or null when absent (docs/decisions/0026, part A, rule 3):
+  // only compared with the new text, never decoded.
+  readonly alertsText: string | null;
 }
 
 type FileWrite = readonly [path: string, next: string, previous: string | null];
 
-/** The events after a run, the writes of the signals and events files, and rule 14's counts. */
+/** The events after a run, the writes of the event files, rule 14's counts and the alerts. */
 interface EventsOutcome {
   readonly events: ReadonlyArray<EventRecord>;
   // The events file, then the signals file (rule 10 as amended): a failed events write leaves
-  // the old content hashes stored, so the next run still sees the change.
+  // the old content hashes stored, so the next run still sees the change. Then the alerts file
+  // (docs/decisions/0026, part A, rule 2).
   readonly writes: ReadonlyArray<FileWrite>;
   readonly count: number; // events stored after the run
   readonly changed: number; // events that are new or differ from what was stored
+  readonly alerts: number; // alerts written to the alerts file (0026, part A, rule 6)
 }
 
 /** The events that are new or whose stored text differs from what was stored (rule 14). */
@@ -915,14 +929,21 @@ const stepEvents = (
     read,
     unread,
   });
+  // The alerts due for what this run stores: its day, its events and its evidence (0026, part A),
+  // within the bounds the delivery script holds the file to ("Added after the review").
+  const alerts = writableAlerts(
+    alertsFor({ today, events: result.events, evidence: merged.evidence }),
+  );
   return {
     events: result.events,
     writes: [
       [EVENTS_PATH, encodeEventsFile(result.events), state.events.text],
       [SIGNALS_PATH, encodeSignalsFile(result.signals), state.signals.text],
+      [ALERTS_PATH, encodeAlertsFile(alerts), state.alertsText],
     ],
     count: result.events.length,
     changed: countChanged(state.events.value, result.events),
+    alerts: alerts.length,
   };
 };
 
@@ -958,7 +979,9 @@ const collect = (
     if (eventsConfig !== null) {
       const events = yield* readState(store, EVENTS_PATH, decodeEventsFile, []);
       const signals = yield* readState(store, SIGNALS_PATH, decodeSignalsFile, []);
-      eventState = { config: eventsConfig, events, signals };
+      // Read as text only, to be compared with the new text (0026, part A, rule 3).
+      const alertsText = yield* readText(store, ALERTS_PATH);
+      eventState = { config: eventsConfig, events, signals, alertsText };
     }
 
     // 3. The date, and the outputs it names.
@@ -1072,7 +1095,8 @@ const collect = (
       yield* store.write(path, next).pipe(Effect.mapError(() => runFailure('storage')));
     }
 
-    // 8. The summary. The two event counts only when events are on (docs/decisions/0021, rule 14).
+    // 8. The summary. The event counts and the alerts count only when events are on
+    // (docs/decisions/0021, rule 14, and 0026, part A, rule 6).
     const summary: RunSummary = {
       sources: selected.length,
       failed,
@@ -1083,6 +1107,7 @@ const collect = (
       ...(tooOld > 0 ? { tooOld } : {}),
       ...(outcome === null ? {} : { events: outcome.count, eventsChanged: outcome.changed }),
       ...(outcome !== null && signalsFailed > 0 ? { signalsFailed } : {}),
+      ...(outcome === null ? {} : { alerts: outcome.alerts }),
     };
     const finishedAt = yield* Clock.currentTimeMillis;
     yield* log({
@@ -1095,6 +1120,7 @@ const collect = (
       ...(tooOld > 0 ? { too_old: tooOld } : {}),
       ...(outcome === null ? {} : { events: outcome.count, events_changed: outcome.changed }),
       ...(outcome !== null && signalsFailed > 0 ? { signals_failed: signalsFailed } : {}),
+      ...(outcome === null ? {} : { alerts: outcome.alerts }),
       duration_ms: safeDuration(finishedAt - startedAt),
     });
     return summary;

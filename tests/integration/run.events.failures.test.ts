@@ -9,6 +9,7 @@ import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
 import { createEvent, eventId, type EventRecord } from '../../src/domain/events.js';
+import { ALERTS } from '../support/alerts-run.js';
 import { renderingsOf } from '../support/config-checks.js';
 import {
   asSource,
@@ -323,6 +324,7 @@ const WRITE_ORDER: ReadonlyArray<string> = [
   HEALTH,
   EVENTS,
   SIGNALS,
+  ALERTS,
   MARKERS,
   digestPath(TODAY_1),
   README,

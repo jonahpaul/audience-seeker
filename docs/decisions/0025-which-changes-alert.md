@@ -103,6 +103,10 @@ The review found that the first rules lost changes. The rules above are already 
 - **Looking back, day by day.** The history has days, not times, so the look-back never relies on the order of entries within a day. It starts with the entry's own day and goes to earlier days, newest first, looking at each day's `status` entries together: a day with an entry whose `from` is `confirmed` or `probable` settles it as yes; otherwise a day with an entry whose `from` is neither `cancelled` nor `postponed` settles it as no; a day whose entries all come from `cancelled` or `postponed` is passed over. With no day left, the answer is no.
 - **A `moved` key holds only the status entries that are its own**, the back-on ones. A change from probable to confirmed on a day that already had a move does not send a second alert.
 
+## Added with the alerts file (0026, part A)
+
+- **A body shows at most ten change lines**, in their order, and then a paragraph `And N more.` as the dashboard writes it. The reader of the alerts file refuses a body over 60,000 characters, and one long address in a change line is about 4,000; the event's block is at most about 14,000. The key still holds every change of the day.
+
 Left as they are:
 
 - After a merge (0017) the survivor carries both histories. An occasion that was alerted under one id can be alerted once more under the survivor's id, and a change line taken over from the other event can name a value the survivor does not show.

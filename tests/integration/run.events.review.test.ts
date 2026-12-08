@@ -422,6 +422,7 @@ describe('review: the counts of a normal run, and the one read with the feature 
     return Effect.gen(function* () {
       const summary = yield* runAt(env, DAY_1);
       expect(keysOf(summary)).toEqual([
+        'alerts',
         'events',
         'eventsChanged',
         'failed',

@@ -35,11 +35,20 @@ Built alone, after 0025 is on `main`: it joins 0021 and 0025.
    Canonical JSON as the other state files, in the order `alertsFor` gives. With no alert due the list is empty.
 
 2. **Write order:** evidence, health, events, signals, alerts, markers, digest, README. A failed write of the file fails the run as any state write does. The file is a pure function of stored state and the day, so the next run writes the same thing.
-3. **The run never reads the file.** A file left by an older run, whatever it holds, changes nothing.
+3. **The run never uses what the file holds.** Like every state file it is written only when its text would change (0021, rule 10), so the run compares the stored bytes with the new ones and does nothing else with them. A file left by an older run, whatever it holds, changes nothing but that.
 4. **When events are off**, the file is neither read nor written, and a run is exactly as before.
 5. **A dry run writes nothing (C14)**, this file included.
-6. **The log** gains one count on `run_finished`, `alerts`, present only when events are on (C16).
+6. **The log** gains one count on `run_finished`, `alerts`, the number of alerts in the file, present only when events are on (C16). The run's summary carries the same number.
 7. **The dashboard and the digest are unchanged.**
+
+### Added after the review (part A)
+
+The delivery script refuses the whole file when one alert breaks its limits, so the run never writes such a file.
+
+- **At most 200 alerts** are written, the first 200 in `alertsFor`'s order. The count in the log and the summary is the number written.
+- **An alert whose body is over 60,000 characters is left out.** 0025 now caps a body's change lines at ten, so this should not happen; the run does not rely on that.
+- **A read error of the file** fails the run before any request, as for every state file.
+- More than 200 alerts in two days cannot be reached by one subject's events; the delivery step sends five in a run. It is a bound, not a queue.
 
 ### Acceptance criteria, part A
 

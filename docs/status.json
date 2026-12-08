@@ -88,7 +88,9 @@
         "tests/unit/alerts.test.ts",
         "docs/decisions/0026-delivering-alerts.md",
         "tests/tooling/notify-issues.test.ts",
-        "tests/tooling/workflows.notifier.test.ts"
+        "tests/tooling/workflows.notifier.test.ts",
+        "tests/integration/run.alerts.test.ts",
+        "workflow run 48079674700: the Send alerts step ran on the hosted runner and printed its one line of counts"
       ]
     },
     {
@@ -353,7 +355,8 @@
       "evidence": [
         "tests/integration/main.test.ts",
         "tests/integration/run.test.ts",
-        "tests/tooling/notify-issues.test.ts"
+        "tests/tooling/notify-issues.test.ts",
+        "tests/integration/run.alerts.test.ts"
       ]
     },
     {
@@ -374,7 +377,8 @@
         "tests/unit/logger.rate-limit.test.ts",
         "tests/unit/logger.sink.test.ts",
         "tests/integration/run.events.extra.test.ts",
-        "tests/tooling/notify-issues.test.ts"
+        "tests/tooling/notify-issues.test.ts",
+        "tests/unit/logger.alerts.test.ts"
       ]
     },
     {

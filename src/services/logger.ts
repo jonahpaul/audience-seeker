@@ -45,6 +45,7 @@ export interface LogFields {
   readonly events?: number; // events stored after the run (docs/decisions/0021, rule 14)
   readonly events_changed?: number; // events new or different from what was stored (0021, rule 14)
   readonly signals_failed?: number; // entries whose signal could not be read (0021, after review)
+  readonly alerts?: number; // alerts in state/alerts.json after the run (0026, part A, rule 6)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -88,8 +89,9 @@ const ROWS: Readonly<
   run_finished: {
     required: [],
     // 'too_old' since docs/decisions/0016, rule 8; 'events' and 'events_changed' since
-    // docs/decisions/0021, rule 14, and 'signals_failed' since its review. Nothing else about
-    // an event or an entry's signal is ever logged.
+    // docs/decisions/0021, rule 14, and 'signals_failed' since its review; 'alerts' since
+    // docs/decisions/0026, part A, rule 6. Nothing else about an event, an entry's signal or
+    // an alert is ever logged.
     optional: [
       'sources',
       'failed',
@@ -100,6 +102,7 @@ const ROWS: Readonly<
       'events',
       'events_changed',
       'signals_failed',
+      'alerts',
       'duration_ms',
     ],
   },
@@ -147,6 +150,7 @@ const sourceId: Render = (value) => {
 /** Every field other than `event`, with its check. */
 const RENDERERS: ReadonlyMap<string, Render> = new Map<FieldKey, Render>([
   ['adapter', oneOf(ADAPTERS)],
+  ['alerts', count],
   ['duration_ms', count],
   ['error_class', oneOf(ERROR_CLASSES)],
   ['events', count],
@@ -164,6 +168,7 @@ const RENDERERS: ReadonlyMap<string, Render> = new Map<FieldKey, Render>([
 /** Every key, `event` included, in ascending order: the order of the output line. */
 const KEY_ORDER: ReadonlyArray<string> = [
   'adapter',
+  'alerts',
   'duration_ms',
   'error_class',
   'event',

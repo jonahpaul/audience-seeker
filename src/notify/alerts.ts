@@ -20,6 +20,7 @@ import {
   dateLabel,
   eventViews,
   fieldOf,
+  limitedBlocks,
   listOf,
   stringOf,
   type EventView,
@@ -74,6 +75,11 @@ const NOTICE_FROM: Readonly<Record<'cancelled' | 'postponed', ReadonlyArray<stri
 };
 /** Rules 3 and 4: the statuses of an event called off. */
 const CALLED_OFF: ReadonlyArray<string> = ['cancelled', 'postponed'];
+/**
+ * The change lines a body shows (0025, "Added with the alerts file"): the rest are counted in a
+ * paragraph `And N more.`, so a body stays under the delivery script's size limit (0026).
+ */
+const CHANGE_LINE_LIMIT = 10;
 /** Rule 7: the extra change of an `actionable` key on the event's first-seen day. */
 const FIRST_SEEN_CHANGE = JSON.stringify('first_seen');
 
@@ -236,7 +242,7 @@ const dueFor = (view: EventView, inSpan: (day: string) => boolean): ReadonlyArra
 
 /**
  * Rule 9: the first line, the block, the change lines of the day when it has any history entry
- * for the event, and the key line.
+ * for the event (at most ten, then `And N more.`), and the key line. The key names every change.
  */
 const alertOf = (view: EventView, id: string, { kind, day, changes: named }: KeyedDue): Alert => {
   const key = alertKey(kind, id, day, named);
@@ -244,7 +250,7 @@ const alertOf = (view: EventView, id: string, { kind, day, changes: named }: Key
   const parts = [
     FIRST_LINE[kind],
     view.block,
-    ...(changes.length === 0 ? [] : [changes.join('\n')]),
+    ...(changes.length === 0 ? [] : limitedBlocks(changes, CHANGE_LINE_LIMIT)),
     `Key: ${codeSpan(key)}`,
   ];
   return {

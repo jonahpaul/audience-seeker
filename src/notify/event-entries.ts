@@ -325,10 +325,16 @@ export const soonestFirst = (views: ReadonlyArray<EventView>): ReadonlyArray<Eve
 const endDay = (date: EventDate | null): number | null =>
   date === null ? null : date.kind === 'day' ? dayNumber(date.day) : lastDayOfMonth(date.month);
 
-/** The lines of a section: one list, then `And N more.`, or `None.` (rule 8). */
-export const limitedBlocks = (blocks: ReadonlyArray<string>): ReadonlyArray<string> => {
+/**
+ * The lines of a section: one list, then `And N more.`, or `None.` (rule 8). The limit is the
+ * dashboard's unless given; an alert's body gives its own (0025, "Added with the alerts file").
+ */
+export const limitedBlocks = (
+  blocks: ReadonlyArray<string>,
+  limit: number = SECTION_LIMIT,
+): ReadonlyArray<string> => {
   if (blocks.length === 0) return ['None.'];
-  const shown = blocks.slice(0, SECTION_LIMIT);
+  const shown = blocks.slice(0, limit);
   const hidden = blocks.length - shown.length;
   return hidden > 0 ? [shown.join('\n'), `And ${String(hidden)} more.`] : [shown.join('\n')];
 };

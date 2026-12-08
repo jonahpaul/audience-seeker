@@ -33,6 +33,7 @@ import { TestClock } from 'effect/testing';
 import { readEventSignal } from '../../src/domain/event-signal.js';
 import { decodeEventsConfig } from '../../src/domain/events-config.js';
 import { runWithReader, type ReadEventSignal } from '../../src/pipeline/run.js';
+import { ALERTS } from '../support/alerts-run.js';
 import {
   canonicalText,
   configFiles,
@@ -89,6 +90,7 @@ describe('a first run that finds no event writes both files, empty', () => {
         HEALTH,
         EVENTS,
         SIGNALS,
+        ALERTS,
         MARKERS,
         digestPath(TODAY_1),
         README,

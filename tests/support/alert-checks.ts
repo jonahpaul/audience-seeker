@@ -196,14 +196,26 @@ export const dashboardChangeLines = (
   return sectionLines(out, CHANGED).filter((line) => line.startsWith(head));
 };
 
-/** Rule 9: the first line, the block, the change lines when there are any, the key line. */
+/** The most change lines a body shows (0025, "Added with the alerts file (0026, part A)"). */
+export const CHANGE_LINE_LIMIT = 10;
+
+/**
+ * Rule 9: the first line, the block, the change lines when there are any, the key line. At most
+ * ten change lines are shown, in their order; the rest are counted in a paragraph of their own,
+ * `And N more.`, as the dashboard writes it (0022, "Lists").
+ */
 export const bodyOf = (
   kind: Kind,
   block: ReadonlyArray<string>,
   changes: ReadonlyArray<string>,
   key: string,
 ): string => {
-  const parts = [[FIRST_LINE[kind]], block, changes, [keyLine(key)]].filter((part) => part.length);
+  const shown = changes.slice(0, CHANGE_LINE_LIMIT);
+  const rest = changes.length - shown.length;
+  const more = rest > 0 ? [`And ${String(rest)} more.`] : [];
+  const parts = [[FIRST_LINE[kind]], block, shown, more, [keyLine(key)]].filter(
+    (part) => part.length,
+  );
   return `${parts.map((part) => part.join('\n')).join('\n\n')}\n`;
 };
 

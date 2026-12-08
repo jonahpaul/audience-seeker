@@ -19,6 +19,7 @@ import { Effect } from 'effect';
 import { readEventSignal } from '../../src/domain/event-signal.js';
 import { eventId, type EventRecord } from '../../src/domain/events.js';
 import type { Evidence } from '../../src/domain/records.js';
+import { ALERTS } from '../support/alerts-run.js';
 import { makeRecord, sectionLines } from '../support/dashboard-data.js';
 import { EVENT_ID } from '../support/event-checks.js';
 import {
@@ -152,6 +153,7 @@ const summaryOf = (
   stored: number,
   events?: number,
   eventsChanged?: number,
+  alerts?: number,
 ): Readonly<Record<string, number>> => ({
   sources,
   failed,
@@ -160,6 +162,7 @@ const summaryOf = (
   stored,
   ...(events === undefined ? {} : { events }),
   ...(eventsChanged === undefined ? {} : { eventsChanged }),
+  ...(alerts === undefined ? {} : { alerts }),
 });
 
 const keysOf = (value: object): ReadonlyArray<string> => Object.keys(value).sort();
@@ -418,7 +421,7 @@ describe('criterion 4: a first run makes one event from an announcement and a re
     });
   });
 
-  it.effect('writes evidence, health, events, signals, markers, the digest and README.md', () => {
+  it.effect('writes evidence, health, events, signals, alerts, markers, digest, README', () => {
     const env = setupEvents();
     return Effect.gen(function* () {
       yield* runAt(env, DAY_1);
@@ -427,6 +430,7 @@ describe('criterion 4: a first run makes one event from an announcement and a re
         HEALTH,
         EVENTS,
         SIGNALS,
+        ALERTS,
         MARKERS,
         digestPath(TODAY_1),
         README,
@@ -468,7 +472,7 @@ describe('criterion 4: a first run makes one event from an announcement and a re
     const env = setupEvents();
     return Effect.gen(function* () {
       const summary = yield* runAt(env, DAY_1);
-      expect(summary).toEqual(summaryOf(3, 0, 6, 4, 4, 1, 1));
+      expect(summary).toEqual(summaryOf(3, 0, 6, 4, 4, 1, 1, 1));
       const [finished] = finishedLines(env.sink.lines);
       expect(finished).toMatchObject({ events: 1, events_changed: 1 });
       expectSafeEventLog(env.sink.lines, NEEDLES);
@@ -500,7 +504,7 @@ describe('criterion 5: a second run with the same answers writes nothing (C05, C
       const files = new Map(env.store.files);
       const writes = env.store.writes.length;
       const summary = yield* runAt(env, DAY_1 + 10 * 60_000);
-      expect(summary).toEqual(summaryOf(0, 0, 0, 0, 0, 1, 0));
+      expect(summary).toEqual(summaryOf(0, 0, 0, 0, 0, 1, 0, 1));
       expect(env.store.writes.length).toBe(writes);
       expect(env.store.files).toEqual(files);
     });
@@ -516,7 +520,7 @@ describe('criterion 5: a second run with the same answers writes nothing (C05, C
         const signals = fileOf(env, SIGNALS);
         const writes = env.store.writes.length;
         const summary = yield* runAt(env, DAY_1 + HOUR);
-        expect(summary).toEqual(summaryOf(3, 0, 6, 4, 0, 1, 0));
+        expect(summary).toEqual(summaryOf(3, 0, 6, 4, 0, 1, 0, 1));
         expect(writtenPaths(env, writes)).toEqual([MARKERS]);
         expect(fileOf(env, EVENTS)).toBe(events);
         expect(fileOf(env, SIGNALS)).toBe(signals);
@@ -681,7 +685,7 @@ describe('criterion 8: the day after the event, with no source read', () => {
       const requests = env.fetcher.requests.length;
       const summary = yield* runAt(env, AFTER);
 
-      expect(summary).toEqual(summaryOf(3, 0, 0, 0, 0, 1, 1));
+      expect(summary).toEqual(summaryOf(3, 0, 0, 0, 0, 1, 1, 0));
       // Each request is a conditional one, answered "not modified": no content is read.
       const later = env.fetcher.requests.slice(requests);
       expect(later).toHaveLength(3);
