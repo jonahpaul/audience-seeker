@@ -57,3 +57,7 @@ Findings from reviews that do not affect the first working collector and are def
 ## Zone names depend on the runtime's zone data (0017)
 
 `isIanaZone` asks the platform. A name accepted under one version of the zone data could be refused under another, and an events file holding it would then fail to decode. The runtime is pinned, so this can only happen on a deliberate upgrade. Check the stored zones when the runtime changes.
+
+## An entry whose key is reused for another occasion (0019)
+
+An event's identity comes from the entry that created it. When that entry changes, its new facts are applied to the event, whatever they are. A listing that reuses one key for a different occasion would rewrite the event into the new occasion, with the change in its history. A guard could refuse an update that changes the day, the city and the title at once and create a new event instead; it needs real examples first.

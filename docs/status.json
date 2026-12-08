@@ -71,7 +71,8 @@
       "status": "in_progress",
       "evidence": [
         "docs/decisions/0017-event-records-and-identity.md",
-        "docs/decisions/0020-event-score-and-status.md"
+        "docs/decisions/0020-event-score-and-status.md",
+        "docs/decisions/0019-matching-sightings-to-events.md"
       ]
     },
     {
@@ -190,7 +191,8 @@
       "evidence": [
         "tests/unit/records.evidence.test.ts",
         "tests/unit/records.extra.test.ts",
-        "tests/unit/event-score.status.test.ts"
+        "tests/unit/event-score.status.test.ts",
+        "tests/unit/event-match.apply.test.ts"
       ]
     },
     {
@@ -218,7 +220,11 @@
       "evidence": [
         "docs/decisions/0017-event-records-and-identity.md",
         "tests/unit/events.record.test.ts",
-        "tests/property/events.property.test.ts"
+        "tests/property/events.property.test.ts",
+        "docs/decisions/0019-matching-sightings-to-events.md",
+        "tests/unit/event-match.apply.test.ts",
+        "tests/property/event-match.property.test.ts",
+        "tests/unit/event-match.likeness.test.ts"
       ]
     },
     {
@@ -228,7 +234,10 @@
       "evidence": [
         "docs/decisions/0017-event-records-and-identity.md",
         "tests/unit/events.update.test.ts",
-        "tests/property/events.property.test.ts"
+        "tests/property/events.property.test.ts",
+        "docs/decisions/0019-matching-sightings-to-events.md",
+        "tests/unit/event-match.apply.test.ts",
+        "tests/property/event-match.property.test.ts"
       ]
     },
     {
@@ -238,7 +247,10 @@
       "evidence": [
         "docs/decisions/0017-event-records-and-identity.md",
         "tests/unit/events.merge.test.ts",
-        "tests/property/events.property.test.ts"
+        "tests/property/events.property.test.ts",
+        "docs/decisions/0019-matching-sightings-to-events.md",
+        "tests/unit/event-match.apply.test.ts",
+        "tests/property/event-match.property.test.ts"
       ]
     },
     {
