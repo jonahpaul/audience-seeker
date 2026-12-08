@@ -89,15 +89,17 @@ const unknownFirst = (a: string | null, b: string | null): number => {
   return byCodeUnit(a, b);
 };
 
-const stringOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+export const stringOf = (value: unknown): string | null =>
+  typeof value === 'string' ? value : null;
 
 /** Underscores written as spaces: `lead_only` is `lead only`. */
 const spaced = (name: string): string => name.replaceAll('_', ' ');
 
-const fieldOf = (event: EventRecord, key: string): unknown =>
+export const fieldOf = (event: EventRecord, key: string): unknown =>
   isRecord(event) ? (event as unknown as Readonly<Record<string, unknown>>)[key] : undefined;
 
-const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+export const listOf = (value: unknown): ReadonlyArray<unknown> =>
+  Array.isArray(value) ? value : [];
 
 /** The distinct strings of a list that have a shape, sorted. */
 const idsOf = (value: unknown, shape: RegExp): ReadonlyArray<string> => {
@@ -125,7 +127,7 @@ const lastDayOfMonth = (month: string): number => {
   return dayNumber(next) - 1;
 };
 
-type EventDate =
+export type EventDate =
   | { readonly kind: 'day'; readonly day: string }
   | { readonly kind: 'month'; readonly month: string };
 
@@ -136,7 +138,8 @@ const eventDateOf = (value: unknown): EventDate | null => {
   return text !== null && isRealMonth(text) ? { kind: 'month', month: text } : null;
 };
 
-const dateLabel = (date: EventDate | null): string =>
+/** DATE as a block writes it, without the bold: the day, `YYYY-MM, day unknown` or `date unknown`. */
+export const dateLabel = (date: EventDate | null): string =>
   date === null ? `date ${UNKNOWN}` : date.kind === 'day' ? date.day : `${date.month}, day unknown`;
 
 /** A time only on a full day; a zone only with a time (C02: nothing is filled in). */

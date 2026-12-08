@@ -1,0 +1,13 @@
+A confirmed or probable event was cancelled.
+
+- **2026-04, day unknown** · time unknown · cancelled · score 95 · ticketed · registration sold out · ` evt-b20000000000000000000000 `
+  - Title: ` Quay market opening `
+  - Venue: unknown
+  - City: ` Saltmarsh `
+  - Links: [registration](https://tickets.saltmarsh.example/quay-market?seat=a&amp;tier=2)
+  - Evidence: 1 record
+
+- **2026-03-13** · ` evt-b20000000000000000000000 ` · status: ` confirmed ` → ` cancelled `
+- **2026-03-13** · ` evt-b20000000000000000000000 ` · title: ` Quay market ` → ` Quay market opening `
+
+Key: ` alert-d6ea8c0e62dc3b5b7c1d90d2 `

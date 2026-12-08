@@ -1,0 +1,12 @@
+A confirmed or probable event is open to attend.
+
+- **2026-03-20** · 18:30 Etc/UTC · confirmed · score 95 · registration required · registration open · ` evt-a10000000000000000000000 `
+  - Title: ` Harbor festival talk `
+  - Venue: ` Lantern Hall `
+  - City: ` Harborvale `
+  - Links: [event](https://events.harborvale.example/festival-talk) · [registration](https://events.harborvale.example/festival-talk/register)
+  - Evidence: [source](https://notes.harborvale.example/b1) · [source](https://notes.harborvale.example/a1)
+
+- **2026-03-14** · ` evt-a10000000000000000000000 ` · status: ` lead_only ` → ` confirmed `
+
+Key: ` alert-bfa2bbb8f23e8417525ce065 `

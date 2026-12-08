@@ -1,0 +1,14 @@
+A confirmed or probable event changed.
+
+- **2026-03-21** · 19:00 Etc/GMT-3 · probable · score 72 · press only · ` evt-d40000000000000000000000 `
+  - Title: ` Spring social `
+  - Venue: ` North Pier shelter `
+  - City: ` Brackenmoor `
+  - Links: [event](https://club.brackenmoor.example/spring)
+  - Evidence: [source](https://notes.harborvale.example/e1)
+
+- **2026-03-14** · ` evt-d40000000000000000000000 ` · city: unknown → ` Brackenmoor `
+- **2026-03-14** · ` evt-d40000000000000000000000 ` · date: ` 2026-03-20 ` → ` 2026-03-21 `
+- **2026-03-14** · ` evt-d40000000000000000000000 ` · venue: ` Lantern Hall ` → ` North Pier shelter `
+
+Key: ` alert-5f81d5ff19b15ae589fa16f3 `

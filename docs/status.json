@@ -82,7 +82,8 @@
       "id": 9,
       "phase": 2,
       "name": "Notifier and alerts",
-      "status": "not_started"
+      "status": "in_progress",
+      "evidence": ["docs/decisions/0025-which-changes-alert.md", "tests/unit/alerts.test.ts"]
     },
     {
       "id": 10,
@@ -94,10 +95,11 @@
       "id": 11,
       "phase": 2,
       "name": "Nightly extended workflow",
-      "status": "in_progress",
+      "status": "done",
       "evidence": [
         "docs/decisions/0023-nightly-extended-run.md",
-        "tests/tooling/workflows.extended.test.ts"
+        "tests/tooling/workflows.extended.test.ts",
+        "workflow run 47998339010 (started by hand): passed with seed 20261208 and 1000 runs; the public log holds the one report line"
       ]
     },
     {
@@ -323,7 +325,8 @@
         "tests/unit/subject.match.test.ts",
         "tests/unit/dashboard.events.hostile.test.ts",
         "tests/unit/event-signal.bounds.test.ts",
-        "tests/property/event-signal.property.test.ts"
+        "tests/property/event-signal.property.test.ts",
+        "tests/unit/alerts.hostile.test.ts"
       ]
     },
     {
@@ -333,7 +336,8 @@
       "evidence": [
         "tests/integration/run.test.ts",
         "tests/unit/events.file.test.ts",
-        "tests/property/events-step.property.test.ts"
+        "tests/property/events-step.property.test.ts",
+        "tests/property/alerts.property.test.ts"
       ]
     },
     {
@@ -455,7 +459,8 @@
         "tests/property/dashboard.property.test.ts",
         "tests/unit/dashboard.events.test.ts",
         "tests/unit/digest.events.test.ts",
-        "tests/property/dashboard.events.property.test.ts"
+        "tests/property/dashboard.events.property.test.ts",
+        "tests/unit/alerts.hostile.test.ts"
       ]
     }
   ]

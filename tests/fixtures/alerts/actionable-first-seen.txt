@@ -1,0 +1,10 @@
+A confirmed or probable event is open to attend.
+
+- **2026-03-28** · time unknown · probable · score 72 · open in person · ` evt-a50000000000000000000000 `
+  - Title: ` Quay lantern walk `
+  - Venue: unknown
+  - City: unknown
+  - Links: no link
+  - Evidence: [source](https://notes.harborvale.example/b1)
+
+Key: ` alert-04f41aade20da4d940994a7f `
