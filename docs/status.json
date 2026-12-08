@@ -94,7 +94,11 @@
       "id": 11,
       "phase": 2,
       "name": "Nightly extended workflow",
-      "status": "not_started"
+      "status": "in_progress",
+      "evidence": [
+        "docs/decisions/0023-nightly-extended-run.md",
+        "tests/tooling/workflows.extended.test.ts"
+      ]
     },
     {
       "id": 12,

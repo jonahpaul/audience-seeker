@@ -1,0 +1,86 @@
+name: Extended
+# The nightly extended run (docs/decisions/0023; spec §9, "Extended and operational workflows"):
+# the default suite with more property runs and a seed that changes each day. It is never a
+# condition for merging, so it has no push or pull request trigger. No rights beyond reading the
+# code, no stored credential, no cache.
+on:
+  schedule:
+    - cron: '23 3 * * *' # 03:23 UTC every night
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: A whole number from 0 to 2147483647; empty for the UTC date as YYYYMMDD
+        type: string
+        required: false
+      runs:
+        description: A whole number from 1 to 1000; empty for 1000
+        type: string
+        required: false
+permissions:
+  contents: read
+# The service keeps one run waiting for a group, so if a run is in progress and one started by hand
+# is waiting, the nightly start replaces the waiting one.
+concurrency:
+  group: extended
+  cancel-in-progress: false
+jobs:
+  extended:
+    name: extended
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TZ: UTC
+      VP_GIT_HOOKS: '0' # no local hook installation, as in CI
+    steps:
+      # The two inputs reach the shell only as environment variables and are checked as digits
+      # before use. A seed or runs value with leading zeros is taken as the number it writes
+      # (0042 gives 42), so the report line shows the value the tests use.
+      - name: Check the seed and the runs
+        env:
+          INPUT_SEED: ${{ inputs.seed }}
+          INPUT_RUNS: ${{ inputs.runs }}
+        shell: sh
+        run: |
+          seed="$INPUT_SEED"
+          runs="$INPUT_RUNS"
+          [ -n "$seed" ] || seed="$(date -u +%Y%m%d)"
+          [ -n "$runs" ] || runs=1000
+          case "$seed" in
+            '' | *[!0-9]*) echo 'extended: the seed is not a whole number' >&2; exit 1 ;;
+          esac
+          case "$runs" in
+            '' | *[!0-9]*) echo 'extended: the runs are not a whole number' >&2; exit 1 ;;
+          esac
+          while :; do
+            case "$seed" in
+              0?*) seed="${seed#0}" ;;
+              *) break ;;
+            esac
+          done
+          while :; do
+            case "$runs" in
+              0?*) runs="${runs#0}" ;;
+              *) break ;;
+            esac
+          done
+          if [ "${#seed}" -gt 10 ] || [ "$seed" -gt 2147483647 ]; then
+            echo 'extended: the seed is out of range' >&2
+            exit 1
+          fi
+          if [ "${#runs}" -gt 4 ] || [ "$runs" -lt 1 ] || [ "$runs" -gt 1000 ]; then
+            echo 'extended: the runs are out of range' >&2
+            exit 1
+          fi
+          printf 'PBT_SEED=%s\nPBT_RUNS=%s\n' "$seed" "$runs" >> "$GITHUB_ENV"
+          printf 'extended: seed=%s runs=%s\n' "$seed" "$runs"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version-file: .node-version
+          run-install: false
+          cache: false
+      - run: vp install --frozen-lockfile
+      - name: Run the default suite
+        run: vp test run
