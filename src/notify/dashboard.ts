@@ -4,6 +4,7 @@
 // Pure: no IO, no clock, no environment access. The output is a function of the input
 // alone, and not of the order of its lists, so a run that changes nothing leaves the file
 // byte-identical. The only time of day written is the minute of `publishedAt`.
+import type { EventRecord } from '../domain/events.js';
 import type { SourceHealth } from '../domain/health.js';
 import type { Evidence } from '../domain/records.js';
 import {
@@ -17,12 +18,15 @@ import {
   sortEntries,
   type Entry,
 } from './entries.js';
+import { eventSectionsAfter, eventSectionsBefore, eventViews } from './event-entries.js';
 
 export interface DashboardInput {
   readonly today: string; // 'YYYY-MM-DD' in the configured time zone
   readonly evidence: ReadonlyArray<Evidence>;
   readonly health: ReadonlyArray<SourceHealth>;
   readonly latestDigest: string | null; // 'YYYY-MM-DD' of the newest digest file
+  /** Absent or null: no event sections, and the file is as it was before 0022. */
+  readonly events?: ReadonlyArray<EventRecord> | null;
 }
 
 const NOTICE = '> Generated file. Hand edits are overwritten. Notes go in `docs/`.';
@@ -82,15 +86,21 @@ export const renderDashboard = (input: DashboardInput): string => {
   const digest = checkedDate(input.latestDigest);
   const digestLink = digest === null ? 'No digest yet.' : `[Latest digest](digest/${digest}.md)`;
 
+  // docs/decisions/0022: with events given, their sections come around today's (rule 2).
+  const events = input.events ?? null;
+  const views = events === null ? null : eventViews(events, input.evidence);
+
   return joinBlocks([
     NOTICE,
     '# Dashboard',
     `As of ${dateLabel(input.today)}. ${digestLink}`,
+    ...(views === null ? [] : eventSectionsBefore(views, today)),
     '## New in the last seven days',
     ...sectionBlocks(sections.new, 0),
     '## Earlier leads',
     ...sectionBlocks(sections.earlier, sections.older.length),
     '## Source health',
     ...healthBlocks(input.health),
+    ...(views === null ? [] : eventSectionsAfter(views, today)),
   ]);
 };
