@@ -83,7 +83,13 @@
       "phase": 2,
       "name": "Notifier and alerts",
       "status": "in_progress",
-      "evidence": ["docs/decisions/0025-which-changes-alert.md", "tests/unit/alerts.test.ts"]
+      "evidence": [
+        "docs/decisions/0025-which-changes-alert.md",
+        "tests/unit/alerts.test.ts",
+        "docs/decisions/0026-delivering-alerts.md",
+        "tests/tooling/notify-issues.test.ts",
+        "tests/tooling/workflows.notifier.test.ts"
+      ]
     },
     {
       "id": 10,
@@ -344,7 +350,11 @@
       "id": "C14",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/integration/main.test.ts", "tests/integration/run.test.ts"]
+      "evidence": [
+        "tests/integration/main.test.ts",
+        "tests/integration/run.test.ts",
+        "tests/tooling/notify-issues.test.ts"
+      ]
     },
     {
       "id": "C15",
@@ -363,7 +373,8 @@
         "tests/unit/logger.format.test.ts",
         "tests/unit/logger.rate-limit.test.ts",
         "tests/unit/logger.sink.test.ts",
-        "tests/integration/run.events.extra.test.ts"
+        "tests/integration/run.events.extra.test.ts",
+        "tests/tooling/notify-issues.test.ts"
       ]
     },
     {
@@ -446,7 +457,8 @@
         "tests/unit/fetcher-live.credential.test.ts",
         "tests/unit/credentials-live.test.ts",
         "tests/tooling/credentials-env.extra.test.ts",
-        "tests/tooling/workflows.source-keys.test.ts"
+        "tests/tooling/workflows.source-keys.test.ts",
+        "tests/tooling/workflows.notifier.test.ts"
       ]
     },
     {

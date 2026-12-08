@@ -14,8 +14,10 @@ import { describe, expect, it } from 'vitest';
 import {
   collectStepRule,
   GENERAL_RULES,
+  isNotifierStep,
   keyOf,
   type Line,
+  NOTIFIER_COMMAND,
   parse,
   pinnedRule,
   permissionsRule,
@@ -253,9 +255,14 @@ const guardProblems: PairRule = (rendered, feed) => {
 
 const SECRET_EXPRESSION = /\$\{\{[^}]*\bsecrets\b/;
 
-/** A step's lines without comment lines, trimmed. */
+/**
+ * A step's lines without comment lines, trimmed. 0026, part B: and without empty lines, so that
+ * the last step of a file (which owns the file's final empty line) compares equal to the same step
+ * followed by another.
+ */
 const codeOf = (lines: ReadonlyArray<Line>, step: ReadonlyArray<number>): ReadonlyArray<string> => {
-  return step.filter((index) => lines[index]?.kind !== 'comment').map((i) => lines[i]?.text ?? '');
+  const code = step.filter((index) => lines[index]?.kind !== 'comment');
+  return code.map((i) => lines[i]?.text ?? '').filter((text) => text !== '');
 };
 
 const namesSecret = (lines: ReadonlyArray<Line>, step: ReadonlyArray<number>): boolean => {
@@ -343,14 +350,17 @@ const keyProblems: PairRule = (rendered, feed, wrapper) => {
     problems.push('the clone step is not after the checkout');
   }
 
-  // The clone and publish steps are the first workflow's, line for line.
-  if (theirs.before.length !== 1 || theirs.after.length !== 1) {
+  // The clone and publish steps are the first workflow's, line for line. 0026, part B: the first
+  // workflow's step that sends alerts is not one of them (workflows.notifier.test.ts).
+  const notifier = (i: number): boolean => isNotifierStep(theirs.lines, theirs.steps[i] ?? []);
+  const theirsAfter = theirs.after.filter((i) => !notifier(i));
+  if (theirs.before.length !== 1 || theirsAfter.length !== 1) {
     problems.push('the first workflow does not have one clone and one publish step');
   }
   if (stepCode(ours, ours.before[0]) !== stepCode(theirs, theirs.before[0])) {
     problems.push("the clone step is not the first workflow's clone step");
   }
-  if (stepCode(ours, ours.after[0]) !== stepCode(theirs, theirs.after[0])) {
+  if (stepCode(ours, ours.after[0]) !== stepCode(theirs, theirsAfter[0])) {
     problems.push("the publish step is not the first workflow's publish step");
   }
 
@@ -642,6 +652,14 @@ const CLONE_BLOCK = `${CLONE_STEP}
 const SETUP_STEP = `      - uses: example-org/setup-tool@${SHA_B} # v2`;
 const VP_INSTALL = '          vp install --frozen-lockfile\n';
 const BROWSER = '          vp exec playwright install --only-shell chromium\n';
+// 0026, part B: the step that sends alerts, which only the first workflow has.
+const PUBLISH_LINE = '        run: sh scripts/collect-ssh.sh publish "$RUNNER_TEMP/private"\n';
+const NOTIFIER_STEP =
+  '      - name: Send alerts\n        if: ${{ !inputs.dry_run }}\n        shell: sh\n' +
+  '        env:\n          NOTIFIER_TOKEN: ${{ secrets.NOTIFIER_TOKEN }}\n' +
+  '          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}\n' +
+  `        run: ${NOTIFIER_COMMAND}\n`;
+const WITH_NOTIFIER = `${PUBLISH_LINE}${NOTIFIER_STEP}`;
 
 // One break per check: the pair passes, and a copy of the rendered sample with `from` replaced
 // by `to` fails the rule named.
@@ -767,6 +785,7 @@ const BREAKS: ReadonlyArray<readonly [label: string, rule: PairRule, from: strin
     'npx playwright@latest install',
   ],
   ['no browser install', collectProblems, BROWSER, ''],
+  ['the notifier step after publish', keyProblems, PUBLISH_LINE, WITH_NOTIFIER],
 ];
 
 describe('0013 criterion 6: each rule fails when it is broken', () => {
@@ -788,6 +807,12 @@ describe('0013 criterion 6: each rule fails when it is broken', () => {
     const rendered = SAMPLE_RENDERED.replace('group: sample-group', expression);
     const feed = SAMPLE_FEED.replace('group: sample-group', expression);
     expect(guardProblems(rendered, feed, SAMPLE_WRAPPER)).not.toEqual([]);
+  });
+
+  it('a first workflow with the notifier step after publish passes the pair rules', () => {
+    const feed = SAMPLE_FEED.replace(PUBLISH_LINE, WITH_NOTIFIER);
+    expect(feed).not.toBe(SAMPLE_FEED);
+    expect(ALL_RULES(SAMPLE_RENDERED, feed, SAMPLE_WRAPPER)).toEqual([]);
   });
 
   it('a shared schedule minute is caught even when it is not 7 or 37', () => {

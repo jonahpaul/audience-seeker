@@ -41,10 +41,12 @@ import {
   dependencyStepRule,
   environmentRule,
   GENERAL_RULES,
+  isNotifierStep,
   isSourceKeyEntry,
   jobUsesRule,
   keyOf,
   type Line,
+  NOTIFIER_COMMAND,
   parse,
   readWorkflow,
   type Rule,
@@ -123,10 +125,15 @@ const scriptOf = (lines: Lines, step: Step): ReadonlyArray<string> => {
   return out;
 };
 
-/** The code lines of a step, trimmed, joined. */
+/**
+ * The code lines of a step, trimmed, joined. 0026, part B: empty lines are left out, so that the
+ * last step of a file (which owns the file's final empty line) compares equal to the same step
+ * followed by another.
+ */
 const codeOf = (lines: Lines, step: Step): string => {
   const code = step.map((index) => lines[index]).filter(isCode);
-  return code.map((line) => line.text).join('\n');
+  const texts = code.map((line) => line.text);
+  return texts.filter((text) => text !== '').join('\n');
 };
 
 const KEY_WORD = /SOURCE_KEY_/i;
@@ -239,13 +246,20 @@ const generalRule: FilesRule = (files) => {
   return problems;
 };
 
-/** The steps of a file, other than the collect step, that name a secret, as their code. */
-const secretSteps = (source: string): ReadonlyArray<string> => {
+/**
+ * The steps of a file, other than the collect step, that name a secret, as their code. 0026, part
+ * B: with `notifier`, the step that sends alerts is left out too (its own rules are in
+ * workflows.notifier.test.ts).
+ */
+const secretSteps = (source: string, notifier = false): ReadonlyArray<string> => {
   const lines = parse(source);
   const namesSecret = (step: Step): boolean => {
     return step.some((index) => /\bsecrets\b/.test(lines[index]?.text ?? ''));
   };
-  const steps = stepsOf(lines).filter((step) => !runsCollect(lines, step) && namesSecret(step));
+  const other = (step: Step): boolean => {
+    return !runsCollect(lines, step) && !(notifier && isNotifierStep(lines, step));
+  };
+  const steps = stepsOf(lines).filter((step) => other(step) && namesSecret(step));
   return steps.map((step) => codeOf(lines, step));
 };
 
@@ -254,7 +268,7 @@ const clonePublishRule: FilesRule = (files) => {
   const feed = files.get(FEED);
   const rendered = files.get(RENDERED);
   if (feed === undefined || rendered === undefined) return ['a collection workflow is missing'];
-  const ours = secretSteps(feed);
+  const ours = secretSteps(feed, true);
   const theirs = secretSteps(rendered);
   const problems: Array<string> = [];
   if (ours.length !== 2) problems.push(`${FEED}: ${ours.length} other steps name a secret, not 2`);
@@ -667,6 +681,13 @@ const SHELL = '        shell: bash\n';
 const MOVED_UNSET = swap(`${UNSET}${INSTALL}`, `${INSTALL}${UNSET}`);
 const KEYED_PRINTENV: Edit = (source) => inScript('printenv')(after(ADAPTERS, KEY1)(source));
 
+// 0026, part B: the step that sends alerts, after the publish step of collect.yml only.
+const NOTIFIER_STEP =
+  '      - name: Send alerts\n        if: ${{ !inputs.dry_run }}\n        shell: sh\n' +
+  `        env:\n${entry('NOTIFIER_TOKEN')}${REPO}` +
+  `        run: ${NOTIFIER_COMMAND}\n`;
+const WITH_NOTIFIER: Edit = (source) => `${source}${NOTIFIER_STEP}`;
+
 type Break = readonly [label: string, rule: FilesRule, file: string, edit: Edit];
 
 // One break per case: the invented set passes the rule, and a copy with `file` edited fails it.
@@ -743,6 +764,7 @@ const BREAKS: ReadonlyArray<Break> = [
   ['rule 4: a key in CI', generalRule, CI, after(VERIFY, STEP_KEY)],
   ['rule 4: the clone step changed', clonePublishRule, FEED, after(CLONE_ID, SHELL)],
   ['rule 4: the publish step changed', clonePublishRule, RENDERED, after(PUBLISH_IF, SHELL)],
+  ['rule 4: a notifier step in the rendered workflow', clonePublishRule, RENDERED, WITH_NOTIFIER],
   ['rule 4: printenv', hygieneRule, FEED, inScript('printenv')],
   ['rule 4: printenv of one key', hygieneRule, FEED, inScript('printenv SOURCE_KEY_1')],
   ['rule 4: a bare env', hygieneRule, FEED, inScript('env')],
@@ -854,6 +876,8 @@ describe('0015, part B: each rule fails when it is broken', () => {
     ['a shell glob in a CI step', CI, after(VERIFY, '      - run: rm -f dist/*.tmp\n')],
     ['an unbraced condition with &&', CI, after(VERIFY, CI_CONDITION)],
     ['a comment that names secrets and an alias', CI, before(VERIFY, CI_PROSE)],
+    // 0026, part B: the step that sends alerts, after the publish step of collect.yml.
+    ['the notifier step after publish', FEED, WITH_NOTIFIER],
   ];
   for (const [label, file, edit] of accepted) {
     it(`${label}: accepted`, () => {

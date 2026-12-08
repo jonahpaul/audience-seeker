@@ -190,15 +190,90 @@ const sourceKeyExemption = (
   return new Set(step.filter((index) => isSourceKeyEntry(lines, index)));
 };
 
-/** The step holds a secret on a line other than an exempted source-key entry. */
+// 0026, part B: the one workflow file, and the one command, of the step that sends alerts. Since
+// the review ("Added after the review (part B)"), the command starts Node in an empty environment
+// holding a fixed PATH and the step's two variables only.
+export const NOTIFIER_FILE = 'collect.yml';
+export const NOTIFIER_COMMAND = [
+  '/usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin',
+  'NOTIFIER_TOKEN="$NOTIFIER_TOKEN" PRIVATE_REPO="$PRIVATE_REPO"',
+  'node scripts/notify-issues.mjs "$RUNNER_TEMP/private"',
+].join(' ');
+
+/** The `run:` key lines of a step: on its `- ` item line or at a step's key column. */
+const runKeysOf = (lines: ReadonlyArray<Line>, step: ReadonlyArray<number>): Array<number> => {
+  return step.filter((index) => {
+    const line = lines[index];
+    if (line?.kind !== 'node' || keyOf(line) !== 'run') return false;
+    return line.indent === 8 || (line.indent === 6 && line.text.startsWith('- '));
+  });
+};
+
+/**
+ * 0026, part B: the step runs exactly NOTIFIER_COMMAND, as the one-line value of its one `run:`,
+ * not continued on deeper lines.
+ */
+export const isNotifierStep = (
+  lines: ReadonlyArray<Line>,
+  step: ReadonlyArray<number>,
+): boolean => {
+  const runs = runKeysOf(lines, step);
+  const run = runs[0];
+  const line = lines[run ?? -1];
+  if (runs.length !== 1 || run === undefined || line === undefined) return false;
+  if (valueOf(line) !== NOTIFIER_COMMAND) return false;
+  return !lines.some((other) => other.owner === run && other.text !== '');
+};
+
+const NOTIFIER_ENTRY = /^(NOTIFIER_TOKEN|PRIVATE_REPO):\s+\$\{\{\s*secrets\.(\w+)\s*\}\}$/;
+
+/**
+ * 0026, part B: line `index` is `NOTIFIER_TOKEN: ${{ secrets.NOTIFIER_TOKEN }}` or
+ * `PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}`, the whole value of an entry of a step's own `env:`
+ * block, under its own name, and not continued on deeper lines.
+ */
+export const isNotifierEntry = (lines: ReadonlyArray<Line>, index: number): boolean => {
+  const line = lines[index];
+  if (line?.kind !== 'node' || line.indent !== 10) return false;
+  const match = NOTIFIER_ENTRY.exec(withoutComment(line));
+  if (match === null || match[2] !== match[1]) return false;
+  if (lines.some((other) => other.owner === index && other.text !== '')) return false;
+  const chain = chainOf(lines, index);
+  return (
+    chain[0] === '8:env:' &&
+    chain[1]?.startsWith('6:- ') === true &&
+    chain[2] === '4:steps:' &&
+    chain[3]?.startsWith('2:') === true &&
+    chain[4] === '0:jobs:'
+  );
+};
+
+/**
+ * 0026, part B: in collect.yml only, the two entries of the step that sends alerts, when exactly
+ * one step of the file runs the notifier.
+ */
+const notifierExemption = (
+  lines: ReadonlyArray<Line>,
+  step: ReadonlyArray<number>,
+  file: string | undefined,
+): ReadonlySet<number> => {
+  if (file !== NOTIFIER_FILE || !isNotifierStep(lines, step)) return new Set();
+  const notifiers = stepsOf(lines).filter((other) => isNotifierStep(lines, other));
+  if (notifiers.length !== 1) return new Set();
+  return new Set(step.filter((index) => isNotifierEntry(lines, index)));
+};
+
+/** The step holds a secret on a line other than an exempted source-key or notifier entry. */
 const holdsOtherSecret = (
   lines: ReadonlyArray<Line>,
   step: ReadonlyArray<number>,
   file: string | undefined,
   collectors: ReadonlyArray<ReadonlyArray<number>>,
 ): boolean => {
-  const exempt = sourceKeyExemption(lines, step, file, collectors);
-  return step.some((index) => !exempt.has(index) && isSecretLine(lines[index]));
+  const keys = sourceKeyExemption(lines, step, file, collectors);
+  const notifier = notifierExemption(lines, step, file);
+  const exempt = (index: number): boolean => keys.has(index) || notifier.has(index);
+  return step.some((index) => !exempt(index) && isSecretLine(lines[index]));
 };
 
 /** Top-level `permissions:` is exactly `contents: read`; no job sets its own. */
@@ -318,6 +393,9 @@ export const DEPENDENCY_CODE = /\b(vp|pnpm|npm|npx|node|corepack)\b/;
  * A step whose script runs dependency code holds no secret. 0015, part B: one exception, in
  * collect.yml only (`file`), for the step that runs `vp run collect`: it may hold the source keys,
  * each as `SOURCE_KEY_n: ${{ secrets.SOURCE_KEY_n }}` in its own `env:` (isSourceKeyEntry).
+ * 0026, part B: a second, in collect.yml only, for the one step that runs exactly
+ * NOTIFIER_COMMAND: it may hold `NOTIFIER_TOKEN` and `PRIVATE_REPO`, each under its own name in
+ * its own `env:` (isNotifierEntry), and no other secret.
  */
 export const dependencyStepRule: Rule = (source, file) => {
   const lines = parse(source);
