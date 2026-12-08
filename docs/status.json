@@ -69,7 +69,10 @@
       "phase": 2,
       "name": "Identity, matching and scoring contracts",
       "status": "in_progress",
-      "evidence": ["docs/decisions/0017-event-records-and-identity.md"]
+      "evidence": [
+        "docs/decisions/0017-event-records-and-identity.md",
+        "docs/decisions/0020-event-score-and-status.md"
+      ]
     },
     {
       "id": 9,
@@ -184,7 +187,11 @@
       "id": "C02",
       "phase": 1,
       "status": "in_progress",
-      "evidence": ["tests/unit/records.evidence.test.ts", "tests/unit/records.extra.test.ts"]
+      "evidence": [
+        "tests/unit/records.evidence.test.ts",
+        "tests/unit/records.extra.test.ts",
+        "tests/unit/event-score.status.test.ts"
+      ]
     },
     {
       "id": "C03",
@@ -197,7 +204,11 @@
         "tests/property/subject.keywords.property.test.ts",
         "tests/integration/run.keywords.test.ts",
         "tests/unit/dashboard.keyword.test.ts",
-        "tests/unit/records.keywords.extra.test.ts"
+        "tests/unit/records.keywords.extra.test.ts",
+        "docs/decisions/0020-event-score-and-status.md",
+        "tests/unit/event-score.items.test.ts",
+        "tests/unit/event-score.status.test.ts",
+        "tests/property/event-score.property.test.ts"
       ]
     },
     {
