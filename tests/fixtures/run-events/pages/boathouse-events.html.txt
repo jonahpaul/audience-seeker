@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harborvale Boathouse: events</title>
+<script src="/static/events.js"></script>
+</head>
+<body>
+<main>
+<h1>Events</h1>
+<section class="event-list">
+<article class="event">
+<h3>Boathouse reception with Mara Quill</h3>
+<p>The boathouse reception is March 27 at 6 p.m. in Harborvale. Free and open to the public.</p>
+<a class="more" href="/events/boathouse-reception/">Details</a>
+</article>
+<article class="event">
+<h3>Net mending workshop</h3>
+<p>Bring your own twine and a flask.</p>
+<a class="more" href="/events/net-mending/">Details</a>
+</article>
+</section>
+</main>
+<footer><p>Harborvale Boathouse, Quay Road</p></footer>
+</body>
+</html>

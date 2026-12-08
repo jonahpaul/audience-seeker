@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented feed for the events-in-a-run tests (docs/decisions/0021). Every name, place and address is made up. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Lantern Hall events</title>
+  <id>tag:hall.harborvale.example,2026:events</id>
+  <updated>2026-03-14T08:00:00Z</updated>
+  <entry>
+    <id>tag:hall.harborvale.example,2026:spring-gala</id>
+    <link rel="alternate" href="https://hall.harborvale.example/events/spring-gala"/>
+    <title>Spring gala at the Lantern Hall with Mara Quill</title>
+    <updated>2026-03-14T08:00:00Z</updated>
+    <summary>Mara Quill will speak at the spring gala on March 28 at 6:30 p.m. at the Lantern Hall in Harborvale. Tickets on sale now.</summary>
+  </entry>
+</feed>

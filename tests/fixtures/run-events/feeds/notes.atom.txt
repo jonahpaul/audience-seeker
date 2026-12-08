@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented feed for the events-in-a-run tests (docs/decisions/0021). Every name, place and address is made up. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Saltmarsh Notes</title>
+  <id>tag:notes.saltmarsh.example,2026:feed</id>
+  <updated>2026-03-13T12:00:00Z</updated>
+  <entry>
+    <id>tag:notes.saltmarsh.example,2026:n1</id>
+    <link rel="alternate" href="https://notes.saltmarsh.example/2026/03/orchard"/>
+    <title>Mara Quill plants the orchard</title>
+    <updated>2026-03-13T10:00:00Z</updated>
+    <summary>Forty pear trees went in on the hill above the quay.</summary>
+  </entry>
+  <entry>
+    <id>tag:notes.saltmarsh.example,2026:n2</id>
+    <link rel="alternate" href="https://notes.saltmarsh.example/2026/03/parade-route"/>
+    <title>Lantern parade route set</title>
+    <updated>2026-03-13T11:00:00Z</updated>
+    <summary>The lantern parade is March 21 at 7 p.m. in Harborvale.</summary>
+  </entry>
+  <entry>
+    <id>tag:notes.saltmarsh.example,2026:n3</id>
+    <link rel="alternate" href="https://notes.saltmarsh.example/2026/03/winter-dinner"/>
+    <title>Mara Quill thanks the winter dinner volunteers</title>
+    <updated>2026-03-13T12:00:00Z</updated>
+    <summary>Mara Quill spoke at the winter dinner on March 2 in Harborvale.</summary>
+  </entry>
+</feed>

@@ -38,9 +38,16 @@
 //   instant lies more than the limit before this run's start on the Clock is dropped before
 //   the subject match and only counted. It can neither add nor change a record. The checks
 //   that refuse a whole answer still see every entry, and a refused answer counts nothing.
+// - Events (docs/decisions/0021) are made only when config/events.json is present. Without it
+//   the run reads and writes no event file and is byte for byte what it was before. With it,
+//   the stored events and signals are read before any request, a signal is read from each entry
+//   that becomes an evidence record, and the pure events step (events-step.ts) joins matching
+//   and scoring after the evidence merge. A failed or "not modified" source gives no sightings,
+//   so its events and signals stay as stored, apart from rescoring by date.
 // - Only the logger prints, and only counts, source ids, adapter types and error classes. A
 //   RunFailure is a class alone. Nothing configured or fetched reaches either, and neither the
-//   name of a credential's variable or parameter nor its value does.
+//   name of a credential's variable or parameter nor its value does. Of events, only two counts
+//   are logged: no id, title, date or place.
 import { Clock, Effect, Option, Result } from 'effect';
 
 import { type Malformed, parseFeed } from '../adapters/feed.js';
@@ -58,6 +65,9 @@ import {
 } from '../domain/config.js';
 import { localDate, utcInstantText } from '../domain/dates.js';
 import { parseHttpUrl } from '../domain/decoding.js';
+import { type EventSignal, readEventSignal, type SignalContext } from '../domain/event-signal.js';
+import { decodeEventsConfig, type EventsConfig } from '../domain/events-config.js';
+import { decodeEventsFile, encodeEventsFile, type EventRecord } from '../domain/events.js';
 import {
   decodeHealthFile,
   encodeHealthFile,
@@ -80,7 +90,9 @@ import {
   isTooOld,
   makeEvidence,
   mergeEvidence,
+  type MergeResult,
 } from '../domain/records.js';
+import { decodeSignalsFile, encodeSignalsFile, type StoredSignal } from '../domain/signals.js';
 import { decodeSubjectConfig, type SubjectConfig } from '../domain/subject.js';
 import { cleanText } from '../domain/text.js';
 import { renderDashboard } from '../notify/dashboard.js';
@@ -90,6 +102,7 @@ import { type FetchFailure, Fetcher, type FetchRequest } from '../services/fetch
 import { type ErrorClass, log, LogSink } from '../services/logger.js';
 import { type RenderFailure, Renderer } from '../services/renderer.js';
 import { Store } from '../services/store.js';
+import { eventsStep, type ReadSignal } from './events-step.js';
 
 export interface RunSummary {
   readonly sources: number; // selected: fetchable and due
@@ -98,6 +111,11 @@ export interface RunSummary {
   readonly matched: number; // mentioned the subject
   readonly stored: number; // added or changed
   readonly tooOld?: number; // dropped by an age limit (docs/decisions/0016); only when above zero
+  // Only when config/events.json is present (docs/decisions/0021, rule 14):
+  readonly events?: number; // events stored after the run
+  readonly eventsChanged?: number; // events that are new or differ from what was stored
+  // Entries whose signal could not be read ("Added after the review"); only when above zero.
+  readonly signalsFailed?: number;
 }
 
 export interface RunFailure {
@@ -115,8 +133,11 @@ const DEFAULT_ADAPTERS: ReadonlyArray<AdapterType> = ['json-api', 'feed', 'page'
 
 const SOURCES_PATH = 'config/sources.json';
 const SUBJECT_PATH = 'config/subject.json';
+const EVENTS_CONFIG_PATH = 'config/events.json';
 const EVIDENCE_PATH = 'state/evidence.json';
 const HEALTH_PATH = 'state/health.json';
+const SIGNALS_PATH = 'state/signals.json';
+const EVENTS_PATH = 'state/events.json';
 const MARKERS_PATH = 'state/markers.json';
 const README_PATH = 'README.md';
 const digestPath = (today: string): string => `digest/${today}.md`;
@@ -162,6 +183,29 @@ const readConfig = <A>(
     return decoded.success;
   });
 
+/**
+ * config/events.json (docs/decisions/0021, rules 1 and 2): null when absent, which turns events
+ * off. Present but not JSON, not valid, or naming a listing source that is not a configured
+ * source is `config`.
+ */
+const readEventsConfig = (
+  store: StoreService,
+  sources: SourcesConfig,
+): Effect.Effect<EventsConfig | null, RunFailure> =>
+  Effect.gen(function* () {
+    const text = yield* readText(store, EVENTS_CONFIG_PATH);
+    if (text === null) return null;
+    const parsed = parseJson(text);
+    if (parsed === NOT_JSON) return yield* Effect.fail(runFailure('config'));
+    const decoded = decodeEventsConfig(parsed);
+    if (Result.isFailure(decoded)) return yield* Effect.fail(runFailure('config'));
+    const configured = new Set<string>(sources.sources.map((source) => source.id));
+    if (!decoded.success.listingSources.every((id) => configured.has(id))) {
+      return yield* Effect.fail(runFailure('config'));
+    }
+    return decoded.success;
+  });
+
 interface StateFile<A> {
   readonly text: string | null; // as read, to compare with the new text
   readonly value: A;
@@ -199,6 +243,10 @@ interface SourceResult {
   readonly items: number;
   readonly tooOld: number; // of `items`, dropped by the source's age limit (0016)
   readonly records: ReadonlyArray<Evidence>;
+  // With events on (docs/decisions/0021, rule 4): one per evidence id whose signal was read,
+  // with that signal or null; an id whose reading threw is left out. Empty with events off.
+  readonly signals: ReadonlyArray<readonly [evidenceId: string, signal: EventSignal | null]>;
+  readonly signalsFailed: number; // records whose signal could not be read (the reader threw)
   // Set when the outcome is 'ok', and for a `rate_limited` failure (docs/decisions/0012):
   // the source gets this run's check time with these validators. Null: kept as is.
   readonly markers: NewMarkers | null;
@@ -210,6 +258,8 @@ const failedWith = (errorClass: ErrorClass): SourceResult => ({
   items: 0,
   tooOld: 0,
   records: [],
+  signals: [],
+  signalsFailed: 0,
   markers: null,
 });
 
@@ -233,7 +283,43 @@ interface SourceContext {
   readonly today: string;
   readonly startedAt: number; // the run's start on the injected Clock, for the age limit (0016)
   readonly stored: SourceMarkers | undefined;
+  // Reads an entry's event signal; null when events are off (docs/decisions/0021, rule 4).
+  readonly readSignal: SignalReader | null;
 }
+
+type SignalReader = (item: FeedItem, source: Source) => EventSignal | null;
+
+/** How an entry's event signal is read: readEventSignal (0018), unless a test gives another. */
+export type ReadEventSignal = (item: FeedItem, context: SignalContext) => EventSignal | null;
+
+/** The authorities that speak for the subject, the office or the organizer (0021, rule 4). */
+const FIRST_PARTY: ReadonlySet<string> = new Set([
+  'official_office',
+  'subject_first_party',
+  'organizer_first_party',
+]);
+
+/** Rule 4 of docs/decisions/0021: an entry's signal, read with the run's own context. */
+const signalReader = (
+  read: ReadEventSignal,
+  events: EventsConfig,
+  sources: SourcesConfig,
+  startedAt: number,
+): SignalReader => {
+  const listing = new Set<string>(events.listingSources);
+  return (item, source) =>
+    read(item, {
+      now: startedAt,
+      timeZone: sources.timeZone,
+      windowDays: events.windowDays,
+      places: events.places,
+      firstParty: FIRST_PARTY.has(source.authority),
+      sourceUrl: source.url,
+      ticketHosts: events.ticketHosts,
+      videoHosts: events.videoHosts,
+      entriesAreEvents: listing.has(source.id),
+    });
+};
 
 /** The source's stored validators, unchanged: both null when it has no entry. */
 const keptMarkers = (context: SourceContext): NewMarkers => ({
@@ -306,7 +392,12 @@ const recordOf = (item: FeedItem, source: Source, context: SourceContext): Evide
 /**
  * The result of a usable answer: the records of the items that mention the subject. An item
  * that is too old for the source's age limit is dropped first, before the subject match, and
- * only counted (docs/decisions/0016, rule 4); so it can neither add nor change a record.
+ * only counted (docs/decisions/0016, rule 4); so it can neither add nor change a record. With
+ * events on, the signal of each item that became a record is read here, the one place the
+ * item's text is in hand (docs/decisions/0021, rule 4); an item that is not kept is never read.
+ * A reader that throws costs that one entry ("Added after the review"): its record is kept, it
+ * is in neither list of the events step, so its stored signal stays, and it is only counted.
+ * What was thrown may hold fetched text, so it is dropped unread.
  */
 const okWith = (
   source: Source,
@@ -316,6 +407,13 @@ const okWith = (
 ): SourceResult => {
   const limit = source.maxAgeDays;
   const records: Array<Evidence> = [];
+  // By evidence id: a later entry with the same id replaces an earlier one, as its record does.
+  const signals = new Map<string, EventSignal | null>();
+  // Ids whose signal could not be read in this run: left out of both lists of the events step,
+  // whatever another entry with the same id gave, before or after ("Added after the reviewer
+  // confirmed these fixes").
+  const unreadable = new Set<string>();
+  let signalsFailed = 0;
   let tooOld = 0;
   for (const item of items) {
     if (limit !== undefined && isTooOld(item.publishedAt, limit, context.startedAt)) {
@@ -323,9 +421,28 @@ const okWith = (
       continue;
     }
     const record = recordOf(item, source, context);
-    if (record !== null) records.push(record);
+    if (record === null) continue;
+    records.push(record);
+    if (context.readSignal === null) continue;
+    try {
+      const signal = context.readSignal(item, source);
+      if (!unreadable.has(record.id)) signals.set(record.id, signal);
+    } catch {
+      signalsFailed += 1;
+      unreadable.add(record.id);
+      signals.delete(record.id);
+    }
   }
-  return { outcome: 'ok', errorClass: null, items: items.length, tooOld, records, markers };
+  return {
+    outcome: 'ok',
+    errorClass: null,
+    items: items.length,
+    tooOld,
+    records,
+    signals: [...signals],
+    signalsFailed,
+    markers,
+  };
 };
 
 type Credential = NonNullable<FetchRequest['credential']>;
@@ -435,7 +552,16 @@ const processAnswer = (
     if (response._tag === 'NotModified') {
       // The stored validators stay; the check time still moves.
       const markers = keptMarkers(context);
-      return { outcome: 'ok', errorClass: null, items: 0, tooOld: 0, records: [], markers };
+      return {
+        outcome: 'ok',
+        errorClass: null,
+        items: 0,
+        tooOld: 0,
+        records: [],
+        signals: [],
+        signalsFailed: 0,
+        markers,
+      };
     }
     // An answer that repeats the credential is refused whole, its validators included, so the
     // value can reach no record, marker, digest or dashboard (docs/decisions/0015, rule 5).
@@ -731,11 +857,81 @@ const nextMarkers = (
   return { latestDigest, sources: [...bySource.values()].filter(hasContent) };
 };
 
+// ---------------------------------------------------------------------------------------
+// Events (docs/decisions/0021)
+// ---------------------------------------------------------------------------------------
+
+/** What the run holds of events when config/events.json is present. */
+interface EventState {
+  readonly config: EventsConfig;
+  readonly events: StateFile<ReadonlyArray<EventRecord>>;
+  readonly signals: StateFile<ReadonlyArray<StoredSignal>>;
+}
+
+type FileWrite = readonly [path: string, next: string, previous: string | null];
+
+/** The events after a run, the writes of the signals and events files, and rule 14's counts. */
+interface EventsOutcome {
+  readonly events: ReadonlyArray<EventRecord>;
+  // The events file, then the signals file (rule 10 as amended): a failed events write leaves
+  // the old content hashes stored, so the next run still sees the change.
+  readonly writes: ReadonlyArray<FileWrite>;
+  readonly count: number; // events stored after the run
+  readonly changed: number; // events that are new or differ from what was stored
+}
+
+/** The events that are new or whose stored text differs from what was stored (rule 14). */
+const countChanged = (
+  stored: ReadonlyArray<EventRecord>,
+  next: ReadonlyArray<EventRecord>,
+): number => {
+  const before = new Map<string, string>();
+  for (const event of stored) before.set(event.id, encodeEventsFile([event]));
+  return next.filter((event) => before.get(event.id) !== encodeEventsFile([event])).length;
+};
+
+/**
+ * Rules 5 to 8 through the pure step, after the evidence merge. `entrySignals` holds each
+ * matched entry of this run, by evidence id, with the signal read from it or null.
+ */
+const stepEvents = (
+  state: EventState,
+  today: string,
+  merged: MergeResult,
+  entrySignals: ReadonlyMap<string, EventSignal | null>,
+): EventsOutcome => {
+  const read: Array<ReadSignal> = [];
+  const unread: Array<string> = [];
+  for (const [evidenceId, signal] of entrySignals) {
+    if (signal === null) unread.push(evidenceId);
+    else read.push({ evidenceId, signal });
+  }
+  const result = eventsStep({
+    config: state.config,
+    today,
+    events: state.events.value,
+    signals: state.signals.value,
+    evidence: merged.evidence,
+    read,
+    unread,
+  });
+  return {
+    events: result.events,
+    writes: [
+      [EVENTS_PATH, encodeEventsFile(result.events), state.events.text],
+      [SIGNALS_PATH, encodeSignalsFile(result.signals), state.signals.text],
+    ],
+    count: result.events.length,
+    changed: countChanged(state.events.value, result.events),
+  };
+};
+
 const safeDuration = (millis: number): number =>
   Number.isSafeInteger(millis) && millis > 0 ? Math.min(millis, 1_000_000_000) : 0;
 
 const collect = (
   adapters: ReadonlySet<AdapterType>,
+  read: ReadEventSignal,
 ): Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> =>
   Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
@@ -746,6 +942,8 @@ const collect = (
     // 1. Configuration.
     const config = yield* readConfig(store, SOURCES_PATH, decodeSourcesConfig);
     const subject = yield* readConfig(store, SUBJECT_PATH, decodeSubjectConfig);
+    // Absent: events are off, and no event file is read or written (docs/decisions/0021, rule 1).
+    const eventsConfig = yield* readEventsConfig(store, config);
 
     // 2. Stored state, before any request.
     const evidenceFile = yield* readState(store, EVIDENCE_PATH, decodeEvidenceFile, []);
@@ -756,6 +954,12 @@ const collect = (
       [],
     );
     const markersFile = yield* readState(store, MARKERS_PATH, decodeMarkersFile, EMPTY_MARKERS);
+    let eventState: EventState | null = null;
+    if (eventsConfig !== null) {
+      const events = yield* readState(store, EVENTS_PATH, decodeEventsFile, []);
+      const signals = yield* readState(store, SIGNALS_PATH, decodeSignalsFile, []);
+      eventState = { config: eventsConfig, events, signals };
+    }
 
     // 3. The date, and the outputs it names.
     const today = localDate(startedAt, config.timeZone);
@@ -782,10 +986,16 @@ const collect = (
     const incoming: Array<Evidence> = [];
     const outcomes: Array<{ readonly source: SourceId; readonly outcome: RunOutcome }> = [];
     const markerUpdates: Array<readonly [SourceId, NewMarkers]> = [];
+    // Each matched entry's signal by evidence id; a later one for an id replaces an earlier one,
+    // as the later record does in the merge (docs/decisions/0021, rule 4).
+    const entrySignals = new Map<string, EventSignal | null>();
+    const readSignal =
+      eventState === null ? null : signalReader(read, eventState.config, config, startedAt);
     let failed = 0;
     let items = 0;
     let matched = 0;
     let tooOld = 0;
+    let signalsFailed = 0;
     for (const source of selected) {
       const result = yield* processSource(source, {
         fetcher,
@@ -794,6 +1004,7 @@ const collect = (
         today,
         startedAt,
         stored: storedMarkers.get(source.id),
+        readSignal,
       });
       outcomes.push({ source: source.id, outcome: result.outcome });
       if (result.errorClass !== null) {
@@ -807,8 +1018,10 @@ const collect = (
       }
       items += result.items;
       tooOld += result.tooOld;
+      signalsFailed += result.signalsFailed;
       matched += result.records.length;
       incoming.push(...result.records);
+      for (const [id, signal] of result.signals) entrySignals.set(id, signal);
       if (result.markers !== null) markerUpdates.push([source.id, result.markers]);
     }
 
@@ -823,8 +1036,14 @@ const collect = (
       today,
     });
 
+    // The events (docs/decisions/0021, rules 5 to 8), after the evidence merge. With events
+    // off, the renderers are given none and give what they gave before 0022.
+    const outcome =
+      eventState === null ? null : stepEvents(eventState, today, merged, entrySignals);
+    const eventsInput = outcome === null ? {} : { events: outcome.events };
+
     // 6. The digest and the dashboard.
-    const digest = renderDigest({ today, evidence: merged.evidence, health });
+    const digest = renderDigest({ today, evidence: merged.evidence, health, ...eventsInput });
     const latestDigest = digest === null ? markersFile.value.latestDigest : today;
     const markers = nextMarkers(markersFile.value, config, markerUpdates, checked, latestDigest);
     const dashboard = renderDashboard({
@@ -832,15 +1051,18 @@ const collect = (
       evidence: merged.evidence,
       health,
       latestDigest,
+      ...eventsInput,
     });
 
     // 7. Each file whose text changed: the state files, then the digest, then README.md.
     // Markers go last among the state files: a stored marker makes the next request
-    // conditional, so markers saved ahead of a failed evidence write would let the source
-    // answer "not modified" and its items would never be stored.
-    const writes: Array<readonly [path: string, next: string, previous: string | null]> = [
+    // conditional, so markers saved ahead of a failed evidence, signals or events write would
+    // let the source answer "not modified" and its items would never be stored, nor their
+    // events made (docs/decisions/0021, rules 10 and 11).
+    const writes: Array<FileWrite> = [
       [EVIDENCE_PATH, encodeEvidenceFile(merged.evidence), evidenceFile.text],
       [HEALTH_PATH, encodeHealthFile(health), healthFile.text],
+      ...(outcome === null ? [] : outcome.writes),
       [MARKERS_PATH, encodeMarkersFile(markers), markersFile.text],
     ];
     if (digest !== null) writes.push([digestPath(today), digest, digestText]);
@@ -850,7 +1072,7 @@ const collect = (
       yield* store.write(path, next).pipe(Effect.mapError(() => runFailure('storage')));
     }
 
-    // 8. The summary.
+    // 8. The summary. The two event counts only when events are on (docs/decisions/0021, rule 14).
     const summary: RunSummary = {
       sources: selected.length,
       failed,
@@ -859,6 +1081,8 @@ const collect = (
       stored: merged.added.length + merged.changed.length,
       // Only when an entry was dropped, so a run without one is as before (0016, rule 8).
       ...(tooOld > 0 ? { tooOld } : {}),
+      ...(outcome === null ? {} : { events: outcome.count, eventsChanged: outcome.changed }),
+      ...(outcome !== null && signalsFailed > 0 ? { signalsFailed } : {}),
     };
     const finishedAt = yield* Clock.currentTimeMillis;
     yield* log({
@@ -869,6 +1093,8 @@ const collect = (
       matched: summary.matched,
       stored: summary.stored,
       ...(tooOld > 0 ? { too_old: tooOld } : {}),
+      ...(outcome === null ? {} : { events: outcome.count, events_changed: outcome.changed }),
+      ...(outcome !== null && signalsFailed > 0 ? { signals_failed: signalsFailed } : {}),
       duration_ms: safeDuration(finishedAt - startedAt),
     });
     return summary;
@@ -884,9 +1110,19 @@ const collect = (
 export const runWith = (
   options: RunOptions,
 ): Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> =>
-  Effect.suspend(() => collect(new Set<AdapterType>(options.adapters ?? DEFAULT_ADAPTERS))).pipe(
-    Effect.catchDefect(() => Effect.fail(runFailure('internal'))),
-  );
+  runWithReader(options, readEventSignal);
+
+/**
+ * runWith with the event signal reader given. Only tests call it, to show what a reader that
+ * throws costs; the run itself always uses readEventSignal.
+ */
+export const runWithReader = (
+  options: RunOptions,
+  read: ReadEventSignal,
+): Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> =>
+  Effect.suspend(() =>
+    collect(new Set<AdapterType>(options.adapters ?? DEFAULT_ADAPTERS), read),
+  ).pipe(Effect.catchDefect(() => Effect.fail(runFailure('internal'))));
 
 /** One collection run over every adapter except `rendered-page`: runWith({ adapters: null }). */
 export const run: Effect.Effect<RunSummary, RunFailure, Fetcher | Store | LogSink> = runWith({

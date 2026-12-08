@@ -68,13 +68,14 @@
       "id": 8,
       "phase": 2,
       "name": "Identity, matching and scoring contracts",
-      "status": "in_progress",
+      "status": "done",
       "evidence": [
         "docs/decisions/0017-event-records-and-identity.md",
         "docs/decisions/0020-event-score-and-status.md",
         "docs/decisions/0019-matching-sightings-to-events.md",
         "docs/decisions/0022-events-on-the-dashboard.md",
-        "docs/decisions/0018-event-signals.md"
+        "docs/decisions/0018-event-signals.md",
+        "docs/decisions/0021-events-in-a-run.md"
       ]
     },
     {
@@ -241,7 +242,8 @@
         "tests/property/events.property.test.ts",
         "docs/decisions/0019-matching-sightings-to-events.md",
         "tests/unit/event-match.apply.test.ts",
-        "tests/property/event-match.property.test.ts"
+        "tests/property/event-match.property.test.ts",
+        "tests/integration/run.events.test.ts"
       ]
     },
     {
@@ -275,7 +277,8 @@
         "tests/integration/run.rate-limit.test.ts",
         "tests/integration/run.test.ts",
         "tests/unit/feed.parse.test.ts",
-        "tests/unit/fetcher-live.rate-limit.test.ts"
+        "tests/unit/fetcher-live.rate-limit.test.ts",
+        "tests/integration/run.events.failures.test.ts"
       ]
     },
     {
@@ -285,7 +288,8 @@
       "evidence": [
         "tests/integration/run.test.ts",
         "tests/unit/health.test.ts",
-        "tests/unit/records.merge.test.ts"
+        "tests/unit/records.merge.test.ts",
+        "tests/integration/run.events.failures.test.ts"
       ]
     },
     {
@@ -298,7 +302,7 @@
       "id": "C11",
       "phase": 2,
       "status": "in_progress",
-      "evidence": ["tests/integration/run.test.ts"]
+      "evidence": ["tests/integration/run.test.ts", "tests/integration/run.events.review.test.ts"]
     },
     {
       "id": "C12",
@@ -318,7 +322,11 @@
       "id": "C13",
       "phase": 2,
       "status": "in_progress",
-      "evidence": ["tests/integration/run.test.ts", "tests/unit/events.file.test.ts"]
+      "evidence": [
+        "tests/integration/run.test.ts",
+        "tests/unit/events.file.test.ts",
+        "tests/property/events-step.property.test.ts"
+      ]
     },
     {
       "id": "C14",
@@ -342,7 +350,8 @@
         "tests/property/logger.rate-limit.extra.test.ts",
         "tests/unit/logger.format.test.ts",
         "tests/unit/logger.rate-limit.test.ts",
-        "tests/unit/logger.sink.test.ts"
+        "tests/unit/logger.sink.test.ts",
+        "tests/integration/run.events.extra.test.ts"
       ]
     },
     {

@@ -1,0 +1,21 @@
+{
+  "window_days": 120,
+  "office_ends": "2031-07-01",
+  "places": [
+    {
+      "city": "Harborvale",
+      "aliases": ["Harbourvale", "Harbor Vale"],
+      "venues": ["Lantern Hall", "Boathouse Gallery"],
+      "time_zone": "Etc/UTC"
+    },
+    {
+      "city": "Old Quay",
+      "aliases": [],
+      "venues": ["Tide Pavilion"],
+      "time_zone": "Etc/GMT-10"
+    }
+  ],
+  "ticket_hosts": ["seatline.example", "tickets.harborvale.example"],
+  "video_hosts": ["streamhall.example"],
+  "listing_sources": ["src-004", "src-005"]
+}

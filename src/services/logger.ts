@@ -42,6 +42,9 @@ export interface LogFields {
   readonly failed?: number;
   readonly duration_ms?: number;
   readonly too_old?: number; // entries dropped by an age limit (docs/decisions/0016, rule 8)
+  readonly events?: number; // events stored after the run (docs/decisions/0021, rule 14)
+  readonly events_changed?: number; // events new or different from what was stored (0021, rule 14)
+  readonly signals_failed?: number; // entries whose signal could not be read (0021, after review)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -84,8 +87,21 @@ const ROWS: Readonly<
   source_failed: { required: ['source', 'adapter', 'error_class'], optional: ['duration_ms'] },
   run_finished: {
     required: [],
-    // 'too_old' since docs/decisions/0016, rule 8.
-    optional: ['sources', 'failed', 'items', 'matched', 'stored', 'too_old', 'duration_ms'],
+    // 'too_old' since docs/decisions/0016, rule 8; 'events' and 'events_changed' since
+    // docs/decisions/0021, rule 14, and 'signals_failed' since its review. Nothing else about
+    // an event or an entry's signal is ever logged.
+    optional: [
+      'sources',
+      'failed',
+      'items',
+      'matched',
+      'stored',
+      'too_old',
+      'events',
+      'events_changed',
+      'signals_failed',
+      'duration_ms',
+    ],
   },
   log_rejected: { required: [], optional: [] },
 };
@@ -133,9 +149,12 @@ const RENDERERS: ReadonlyMap<string, Render> = new Map<FieldKey, Render>([
   ['adapter', oneOf(ADAPTERS)],
   ['duration_ms', count],
   ['error_class', oneOf(ERROR_CLASSES)],
+  ['events', count],
+  ['events_changed', count],
   ['failed', count],
   ['items', count],
   ['matched', count],
+  ['signals_failed', count],
   ['source', sourceId],
   ['sources', count],
   ['stored', count],
@@ -148,9 +167,12 @@ const KEY_ORDER: ReadonlyArray<string> = [
   'duration_ms',
   'error_class',
   'event',
+  'events',
+  'events_changed',
   'failed',
   'items',
   'matched',
+  'signals_failed',
   'source',
   'sources',
   'stored',

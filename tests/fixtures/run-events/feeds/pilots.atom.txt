@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented feed for the events-in-a-run tests (docs/decisions/0021): a listing of occasions, served by two sources. Every name, place and address is made up. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Harbour pilots</title>
+  <id>tag:pilots.harborvale.example,2026:feed</id>
+  <updated>2026-03-14T07:00:00Z</updated>
+  <entry>
+    <id>tag:pilots.harborvale.example,2026:p1</id>
+    <link rel="alternate" href="https://pilots.harborvale.example/2026/quill-pilots"/>
+    <title>Mara Quill and the harbour pilots</title>
+    <updated>2026-03-14T07:00:00Z</updated>
+    <summary>Mara Quill with the harbour pilots, March 25, Harborvale.</summary>
+  </entry>
+</feed>

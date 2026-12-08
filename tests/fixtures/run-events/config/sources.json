@@ -1,0 +1,33 @@
+{
+  "tick_minutes": 30,
+  "time_zone": "Etc/GMT-10",
+  "sources": [
+    {
+      "id": "src-hall",
+      "status": "active",
+      "adapter": "feed",
+      "url": "https://hall.harborvale.example/events.atom",
+      "cadence_minutes": 30,
+      "authority": "organizer_first_party",
+      "role_titles_apply": false
+    },
+    {
+      "id": "src-ledger",
+      "status": "active",
+      "adapter": "feed",
+      "url": "https://ledger.harborvale.example/feed.atom",
+      "cadence_minutes": 30,
+      "authority": "major_news",
+      "role_titles_apply": false
+    },
+    {
+      "id": "src-notes",
+      "status": "active",
+      "adapter": "feed",
+      "url": "https://notes.saltmarsh.example/feed.atom",
+      "cadence_minutes": 30,
+      "authority": "secondary",
+      "role_titles_apply": false
+    }
+  ]
+}

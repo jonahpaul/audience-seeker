@@ -1,0 +1,15 @@
+{
+  "window_days": 120,
+  "office_ends": null,
+  "places": [
+    {
+      "city": "Harborvale",
+      "aliases": ["Harbourvale"],
+      "venues": ["Lantern Hall"],
+      "time_zone": "Etc/GMT-10"
+    }
+  ],
+  "ticket_hosts": ["seatline.example"],
+  "video_hosts": ["streamhall.example"],
+  "listing_sources": []
+}

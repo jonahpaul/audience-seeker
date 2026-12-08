@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented feed for the events-in-a-run tests (docs/decisions/0021). Every name, place and address is made up. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Harborvale Ledger</title>
+  <id>tag:ledger.harborvale.example,2026:feed</id>
+  <updated>2026-03-14T09:00:00Z</updated>
+  <entry>
+    <id>tag:ledger.harborvale.example,2026:7001</id>
+    <link rel="alternate" href="https://ledger.harborvale.example/2026/03/quill-spring-gala"/>
+    <title>Spring gala at the Lantern Hall with Mara Quill</title>
+    <updated>2026-03-14T09:00:00Z</updated>
+    <summary>Organizers said Mara Quill will headline the spring gala in Harborvale on March 28.</summary>
+  </entry>
+  <entry>
+    <id>tag:ledger.harborvale.example,2026:7002</id>
+    <link rel="alternate" href="https://ledger.harborvale.example/2026/03/ferry-timetable"/>
+    <title>Ferry timetable changes at Gull Point</title>
+    <updated>2026-03-14T10:00:00Z</updated>
+    <summary>Ferries leave the north quay every two hours from Brindlecombe.</summary>
+  </entry>
+</feed>
