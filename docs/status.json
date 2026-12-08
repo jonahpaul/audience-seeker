@@ -73,7 +73,8 @@
         "docs/decisions/0017-event-records-and-identity.md",
         "docs/decisions/0020-event-score-and-status.md",
         "docs/decisions/0019-matching-sightings-to-events.md",
-        "docs/decisions/0022-events-on-the-dashboard.md"
+        "docs/decisions/0022-events-on-the-dashboard.md",
+        "docs/decisions/0018-event-signals.md"
       ]
     },
     {
@@ -194,7 +195,8 @@
         "tests/unit/records.extra.test.ts",
         "tests/unit/event-score.status.test.ts",
         "tests/unit/event-match.apply.test.ts",
-        "tests/unit/dashboard.events.extra.test.ts"
+        "tests/unit/dashboard.events.extra.test.ts",
+        "tests/unit/event-signal.dates.test.ts"
       ]
     },
     {
@@ -289,8 +291,8 @@
     {
       "id": "C10",
       "phase": 2,
-      "status": "not_started",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": ["tests/unit/event-signal.details.test.ts"]
     },
     {
       "id": "C11",
@@ -307,7 +309,9 @@
         "tests/unit/feed.parse.test.ts",
         "tests/unit/feed.text.test.ts",
         "tests/unit/subject.match.test.ts",
-        "tests/unit/dashboard.events.hostile.test.ts"
+        "tests/unit/dashboard.events.hostile.test.ts",
+        "tests/unit/event-signal.bounds.test.ts",
+        "tests/property/event-signal.property.test.ts"
       ]
     },
     {

@@ -188,6 +188,9 @@ importers:
       cheerio:
         specifier: 1.2.0
         version: 1.2.0
+      chrono-node:
+        specifier: 2.10.3
+        version: 2.10.3
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -971,6 +974,10 @@ packages:
   cheerio@1.2.0:
     resolution: {integrity: sha512-WDrybc/gKFpTYQutKIK6UvfcuxijIZfMfXaYm8NMsPQxSYvf+13fXUJ4rztGGbJcBQ/GF55gvrZ0Bc0bj/mqvg==}
     engines: {node: '>=20.18.1'}
+
+  chrono-node@2.10.3:
+    resolution: {integrity: sha512-MOfrzXgSMZTH4SZ5gyRKQCVwiCrCKY+uYkSJiWoRLXS88DA6WGJm8UjgS+VVEuUQeew/UUXaxrO+SeDn/WCisg==}
+    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
@@ -1898,6 +1905,8 @@ snapshots:
       parse5-parser-stream: 7.1.2
       undici: 7.30.3
       whatwg-mimetype: 4.0.0
+
+  chrono-node@2.10.3: {}
 
   convert-source-map@2.0.0: {}
 

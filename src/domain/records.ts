@@ -227,7 +227,9 @@ const parseRfc822 = (text: string): number | null => {
  * The instant written in one of the two accepted forms, in milliseconds and in the stored
  * UTC form; null for anything else. Never uses the platform's lenient date parsing.
  */
-const readInstant = (text: string): { readonly millis: number; readonly utc: string } | null => {
+export const readInstant = (
+  text: string,
+): { readonly millis: number; readonly utc: string } | null => {
   const millis = parseIso(text) ?? parseRfc822(text);
   if (millis === null) return null;
   // Built from a number, not parsed from text. A year pushed out of 0000..9999 by its offset
