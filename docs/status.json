@@ -201,7 +201,8 @@
         "tests/unit/event-score.status.test.ts",
         "tests/unit/event-match.apply.test.ts",
         "tests/unit/dashboard.events.extra.test.ts",
-        "tests/unit/event-signal.dates.test.ts"
+        "tests/unit/event-signal.dates.test.ts",
+        "tests/unit/event-signal.advisory.test.ts"
       ]
     },
     {
@@ -300,7 +301,10 @@
       "id": "C10",
       "phase": 2,
       "status": "in_progress",
-      "evidence": ["tests/unit/event-signal.details.test.ts"]
+      "evidence": [
+        "tests/unit/event-signal.details.test.ts",
+        "tests/unit/event-signal.advisory.test.ts"
+      ]
     },
     {
       "id": "C11",

@@ -100,6 +100,49 @@ const OCCASION_WORDS: ReadonlyArray<string> = [
   'special guest',
 ];
 
+/**
+ * Words for an occasion that count in a title only (decision 0024, rule 1 and "Added after the
+ * review"): the wording of headlines, which in running text are everyday words. A text sentence
+ * needs a word of OCCASION_WORDS. Present and past forms ("announces", "signed") are not here:
+ * they report something done. Each entry is [phrase, the words after it that make it another
+ * verb]: "to sign up" and "to hold off" are not "to sign" and "to hold".
+ */
+const TITLE_OCCASION_WORDS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+  ['announcement', []],
+  ['press conference', []],
+  ['news conference', []],
+  ['media briefing', []],
+  ['briefing', []],
+  ['media availability', []],
+  ['to announce', []],
+  ['to sign', ['up', 'on', 'off']],
+  ['to deliver', ['on']],
+  ['to discuss', []],
+  ['to hold', ['off', 'on', 'out', 'up']],
+  ['to join', []],
+  ['to attend', []],
+  ['to appear', ['to']],
+  ['to visit', []],
+  ['to tour', []],
+  ['will announce', []],
+  ['will sign', ['up', 'on', 'off']],
+  ['will discuss', []],
+  ['will hold', ['off', 'on', 'out', 'up']],
+  ['will visit', []],
+  ['will tour', []],
+];
+
+/**
+ * Day labels at the very start of a cleaned title (decision 0024, rule 3), in capitals and
+ * followed by a colon, with the days after publication each names. Matched case-sensitively;
+ * any other label ("THIS WEEK:") is ordinary text.
+ */
+const DAY_LABELS: ReadonlyArray<readonly [string, number]> = [
+  ['TOMORROW:', 1],
+  ['TONIGHT:', 0],
+  ['TODAY:', 0],
+];
+
 const HYPOTHETICAL: ReadonlyArray<string> = [
   'would',
   'could',
@@ -282,6 +325,37 @@ const hasPhrase = (lower: string, phrase: string): boolean => {
     if (at === -1) return false;
     const end = at + phrase.length;
     if (!isWordCharacter(charBefore(lower, at)) && !isWordCharacter(charAt(lower, end))) {
+      return true;
+    }
+    from = at + 1;
+  }
+};
+
+/** True when one of the words starts at `index` after a space or a hyphen, as a whole word. */
+const wordFollows = (lower: string, index: number, words: ReadonlyArray<string>): boolean => {
+  if (lower[index] !== ' ' && lower[index] !== '-') return false;
+  return words.some(
+    (word) =>
+      lower.startsWith(word, index + 1) && !isWordCharacter(charAt(lower, index + 1 + word.length)),
+  );
+};
+
+/**
+ * True when the lower-case text holds the lower-case phrase as whole words, at least once not
+ * followed directly by one of `particles` ("to sign" but not "to sign up"). Each occurrence is
+ * checked once, with a bounded look after it.
+ */
+const hasVerb = (lower: string, phrase: string, particles: ReadonlyArray<string>): boolean => {
+  let from = 0;
+  for (;;) {
+    const at = lower.indexOf(phrase, from);
+    if (at === -1) return false;
+    const end = at + phrase.length;
+    if (
+      !isWordCharacter(charBefore(lower, at)) &&
+      !isWordCharacter(charAt(lower, end)) &&
+      !wordFollows(lower, end, particles)
+    ) {
       return true;
     }
     from = at + 1;
@@ -1022,7 +1096,8 @@ const monthReadings = (
 /**
  * A day relative to the entry: "tonight", "tomorrow", "this Thursday", "next Thursday".
  * "today" is not read. They are read only when the publication instant is known, but are
- * counted either way, since each names a date.
+ * counted either way, since each names a date. A day label of decision 0024 is read apart
+ * from these, by `dayLabelOf`.
  */
 const relativeReadings = (
   text: string,
@@ -1061,6 +1136,19 @@ const relativeReadings = (
       relative.push({ value: addDays(refDay, days), start: token.start, end });
   }
   return named;
+};
+
+/**
+ * The day a label at the very start of a cleaned title gives (decision 0024, rule 3), with
+ * the span of its word, or null. Read only when the publication instant is known: otherwise
+ * the label is ordinary text.
+ */
+const dayLabelOf = (title: Piece | undefined, reference: Reference): Reading | null => {
+  if (title === undefined || !reference.relative) return null;
+  const found = DAY_LABELS.find(([label]) => title.text.startsWith(label));
+  if (found === undefined) return null;
+  const [label, days] = found;
+  return { value: addDays(reference.refDay, days), start: 0, end: label.length - 1 };
 };
 
 const readPiece = (piece: Piece, reference: Reference): ReadPiece => {
@@ -1334,23 +1422,47 @@ export const readEventSignal = (item: FeedItem, context: SignalContext): EventSi
   const titlePieces = piecesOf(rawTitle);
   const titleLower = cleanText(rawTitle).toLowerCase();
 
-  // Rules 1 to 3: where a date counts.
+  // A day label at the very start of the title (decision 0024, rule 3 and "Added after the
+  // review"). It says that something is scheduled, so the title counts without another word
+  // for an occasion, and its day is the entry's day: no written date and no other relative day
+  // is read from the entry, in the title or in the text.
+  const label = dayLabelOf(titlePieces[0], reference);
+
+  // Rules 1 to 3: where a date counts. A text sentence needs a word of 0018's list; the title
+  // may also hold a word of 0024's, which counts in a title only.
   const listing = context.entriesAreEvents;
   const holdsOccasion = (lower: string): boolean =>
     OCCASION_WORDS.some((word) => hasPhrase(lower, word));
+  const holdsTitleOccasion = (lower: string): boolean =>
+    TITLE_OCCASION_WORDS.some(([word, particles]) => hasVerb(lower, word, particles));
   const titleCounts =
-    listing || holdsOccasion(titleLower) || sentences.some((s) => holdsOccasion(s.lower));
+    listing ||
+    label !== null ||
+    holdsOccasion(titleLower) ||
+    holdsTitleOccasion(titleLower) ||
+    sentences.some((s) => holdsOccasion(s.lower));
   const titleRead = titleCounts ? titlePieces.map((piece) => readPiece(piece, reference)) : [];
-  const textRead = sentences
-    .filter((sentence) => listing || holdsOccasion(sentence.lower))
-    .map((sentence) => readPiece(sentence, reference));
+  const textRead =
+    label !== null
+      ? []
+      : sentences
+          .filter((sentence) => listing || holdsOccasion(sentence.lower))
+          .map((sentence) => readPiece(sentence, reference));
   const counted = [...titleRead, ...textRead];
 
-  // A written date wins over a relative one: relative days count only when no day and no
-  // month is written where a date counts.
+  // With a label, its day is the only date, read in the first title piece. Otherwise a written
+  // date wins over a relative one: relative days count only when no day and no month is
+  // written where a date counts.
+  const labelRead = titleRead[0];
   const anyWritten = counted.some((read) => read.written.length > 0);
   const datesOf = (read: ReadPiece): ReadonlyArray<Reading> =>
-    anyWritten ? read.written : read.relative;
+    label !== null
+      ? read === labelRead
+        ? [label]
+        : []
+      : anyWritten
+        ? read.written
+        : read.relative;
   const values = counted.flatMap((read) =>
     datesOf(read)
       .map((reading) => reading.value)
